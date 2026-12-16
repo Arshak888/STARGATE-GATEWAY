@@ -1,0 +1,111 @@
+name: Import stable Stargate UI base
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_branch:
+        description: "Gateway branch that receives the source import"
+        required: true
+        default: "integration/stargate-ui-base"
+        type: string
+      source_ref:
+        description: "Exact Stargate UI commit to import"
+        required: true
+        default: "280488c15314700f2607c00999c5710d2a78e95e"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  import-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Stargate Gateway target branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_branch }}
+          path: gateway
+          fetch-depth: 0
+
+      - name: Checkout stable Stargate UI source
+        uses: actions/checkout@v4
+        with:
+          repository: Arshak888/Stargate-ui
+          ref: ${{ inputs.source_ref }}
+          path: stargate-ui
+          submodules: false
+          persist-credentials: false
+
+      - name: Import source while preserving Gateway project files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p gateway/docs/upstream gateway/docs/gateway
+
+          # Preserve Gateway-owned documentation before importing the application.
+          if [[ -f gateway/docs/ARCHITECTURE.md ]]; then
+            cp gateway/docs/ARCHITECTURE.md gateway/docs/gateway/ARCHITECTURE.md
+          fi
+          cp stargate-ui/README.md gateway/docs/upstream/README_STARGATE_UI.md
+          if [[ -f stargate-ui/README_FA.md ]]; then
+            cp stargate-ui/README_FA.md gateway/docs/upstream/README_FA_STARGATE_UI.md
+          fi
+
+          # Import the complete application source and assets. Gateway's root
+          # README, license policy, and workflow are deliberately managed separately.
+          rsync -a \
+            --exclude='.git/' \
+            --exclude='README.md' \
+            --exclude='README_*.md' \
+            --exclude='LICENSE' \
+            --exclude='.gitmodules' \
+            --exclude='third_party/' \
+            stargate-ui/ gateway/
+
+          # The application is a GPL-3.0 derivative of the stable Stargate UI base.
+          cp stargate-ui/LICENSE gateway/LICENSE
+
+          cat > gateway/UPSTREAM_BASE.md <<'EOF'
+          # Upstream application base
+
+          Stargate Gateway incorporates the stable application source from
+          https://github.com/Arshak888/Stargate-ui
+
+          Imported source ref: 280488c15314700f2607c00999c5710d2a78e95e
+          Original upstream lineage: https://github.com/Sir-MmD/vpn-ui
+          License: GNU General Public License v3.0 (GPL-3.0).
+
+          The stable Stargate UI repository is not modified by this import.
+          Preserve all original copyright and license notices. Gateway-specific
+          additions are distributed under GPL-3.0 as part of this derivative work.
+          EOF
+
+          # Recreate the pinned Git submodules from the source repository's
+          # gitlinks. This keeps Xray-core and Telemt as pinned submodules rather
+          # than copying nested working trees or losing their commit identities.
+          cd gateway
+          while read -r key subpath; do
+            name="${key#submodule.}"
+            name="${name%.path}"
+            url="$(git -C ../stargate-ui config -f .gitmodules --get "submodule.${name}.url")"
+            pinned_sha="$(git -C ../stargate-ui ls-tree HEAD "${subpath}" | awk '{print $3}')"
+            if [[ -z "${url}" || -z "${pinned_sha}" ]]; then
+              echo "Could not resolve submodule ${name} (${subpath})" >&2
+              exit 1
+            fi
+            mkdir -p "$(dirname "${subpath}")"
+            git submodule add --force "${url}" "${subpath}"
+            git -C "${subpath}" checkout --detach "${pinned_sha}"
+            git add "${subpath}"
+          done < <(git -C ../stargate-ui config -f .gitmodules --get-regexp '^submodule\\..*\\.path$' || true)
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No source changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build: import stable Stargate UI base into Gateway"
+          git push origin "HEAD:${{ inputs.target_branch }}"
