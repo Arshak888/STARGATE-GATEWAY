@@ -39,6 +39,8 @@ jobs:
 
       - name: Import source while preserving Gateway project files
         shell: bash
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
         run: |
           set -euo pipefail
           mkdir -p gateway/docs/upstream gateway/docs/gateway
@@ -72,7 +74,7 @@ jobs:
           Stargate Gateway incorporates the stable application source from
           https://github.com/Arshak888/Stargate-ui
 
-          Imported source ref: 280488c15314700f2607c00999c5710d2a78e95e
+          Imported source ref: ${SOURCE_REF}
           Original upstream lineage: https://github.com/Sir-MmD/vpn-ui
           License: GNU General Public License v3.0 (GPL-3.0).
 
