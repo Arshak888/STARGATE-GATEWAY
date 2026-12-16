@@ -100,7 +100,7 @@ jobs:
             git submodule add --force "${url}" "${subpath}"
             git -C "${subpath}" checkout --detach "${pinned_sha}"
             git add "${subpath}"
-          done < <(git -C ../stargate-ui config -f .gitmodules --get-regexp '^submodule\\..*\\.path$' || true)
+          done < <(git -C ../stargate-ui config -f .gitmodules --get-regexp '^submodule[.].*[.]path$' || true)
 
           git add -A
           if git diff --cached --quiet; then
