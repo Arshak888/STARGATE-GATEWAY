@@ -74,8 +74,8 @@ A VPS-side test measures the path from that VPS. It cannot, by itself, prove how
 
 ## Current status
 
-Architecture/bootstrap stage. The repository currently contains project documentation; the unified application source and runtime integration have not yet been implemented or deployed.
+Source-audit and integration-bootstrap stage. A controlled GitHub Actions workflow has been added to import the stable Stargate UI source at a pinned commit into the integration branch. The import has not yet been executed; no production server has been changed.
 
 ## License
 
-Stargate Gateway's own code is licensed under MIT. Any reused upstream code retains its original copyright and license notices. See [LICENSE](LICENSE).
+Stargate Gateway is a derivative of the stable Stargate UI application and is distributed under GNU GPL-3.0. Preserve all upstream copyright notices. FilterNet components retain their MIT notices where reused. See [LICENSE](LICENSE) and [UPSTREAM_BASE.md](UPSTREAM_BASE.md) after source import.
