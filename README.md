@@ -1,59 +1,80 @@
 # Stargate Gateway
 
-**Adaptive network diagnostics and inbound profile generation for Stargate UI.**
+**A unified Stargate platform: one server, one backend, one web panel.**
 
-Stargate Gateway is a separate project that evaluates network conditions, runs protocol compatibility checks, ranks supported transport profiles using measured results, and produces validated inbound definitions that can be imported or submitted to Stargate UI.
+Stargate Gateway is the next integrated Stargate platform. It combines the existing Stargate UI capabilities (inbounds, users, accounts, traffic, limits, and protocol management) with FilterNet-powered network intelligence and automatic inbound generation.
 
-It does **not** replace Stargate UI's user/account management.
+There is no separate Gateway service that connects to Stargate UI over an integration API. All capabilities live inside this repository and are delivered through one application, one backend, one database, and one web panel.
 
-## Project boundaries
+The existing stable Stargate UI repository is preserved and remains untouched. Its required source code and functionality will be brought into this new repository as the foundation for the unified product.
 
-- **Stargate Gateway:** network diagnostics, candidate evaluation, profile generation, validation, and reporting.
-- **Stargate UI:** inbound lifecycle, client credentials, user/account management, traffic limits, and assigning one or more inbounds to each account.
+## Product architecture
 
-The stable Stargate UI repository remains unchanged. Development happens in this repository.
+- **One application / backend:** existing Stargate management functionality plus integrated network intelligence.
+- **One panel:** diagnostics, network assessment, inbound generation, inbound management, users, accounts, traffic, and settings are all available in the same UI.
+- **One data model:** generated inbounds are normal Stargate inbounds, not temporary objects in a second service.
+- **One user/account authority:** the existing Stargate account and account-to-inbound assignment model remains authoritative. A user may be assigned multiple inbounds.
+- **Internal modules, not microservices:** diagnostics, candidate generation, scoring, validation, protocol engines, and reporting are internal packages/modules called by the same backend.
 
 ## FilterNet integration
 
-The upstream [FilterNet](https://github.com/v7lthronyx1/filternet) project provides two distinct capabilities:
+The upstream [FilterNet](https://github.com/v7lthronyx1/filternet) project provides distinct capabilities:
 
-1. A zero-dependency Go diagnostics package at `pkg/filternet`, including `filternet.RunToHTML(ctx, opts)`.
-2. A Python configuration/deployment suite. Its `config_gen.py` builds Xray server configurations and separate Hysteria2, TUIC, and WireGuard artifacts.
+1. A Go diagnostics package at `pkg/filternet`, including the documented `filternet.RunToHTML(ctx, opts)` entry point.
+2. A Python configuration suite. Its `config_gen.py` generates Xray server configurations and client artifacts, with separate server configuration outputs for Hysteria2, TUIC, and WireGuard.
+3. A VPS audit/profile-selection component that examines provider/network signals, SNI reachability, and local port availability and recommends predefined profiles.
 
-Stargate Gateway will reuse/adapt the diagnostics and configuration-generation logic after auditing and pinning an upstream revision. It will **not** run FilterNet's VPS deployment workflow as part of normal operation.
+The Go diagnostics package is not itself the multi-protocol configuration generator. Stargate Gateway will audit and reuse the relevant FilterNet logic/templates, pin the upstream revision, and adapt the generator into Stargate's internal inbound model. The long-term target is a native integrated implementation so routine operation does not require a separate Python service or a second daemon.
 
-### Important integration rule
+FilterNet's VPS deployment/install routines will not be executed as part of normal operation.
 
-FilterNet's generated Xray examples include sample client credentials in inbound settings. Stargate Gateway must remove/replace those client lists with an empty client list before handing an inbound to Stargate UI. Stargate UI remains the sole authority for creating and attaching real user credentials.
+### Inbound and user separation
 
-Non-Xray engines (Hysteria2, TUIC, and WireGuard) must be mapped to Stargate UI's existing native inbound implementations where supported; they must not be silently started as duplicate standalone services.
+FilterNet's generated Xray examples may include sample client credentials. Those must never become real Stargate users.
 
-## Planned workflow
+- The integrated generator creates a server-side inbound definition with no sample user/client records.
+- Stargate's existing user manager creates actual client identities and credentials.
+- Stargate's existing account-to-inbound relationship assigns one or more generated inbounds to each user/account.
+- The unified application persists, validates, starts, monitors, edits, and removes the inbound through the existing Stargate lifecycle.
 
-1. Inspect the target server and network from the correct vantage point.
-2. Run bounded diagnostics and collect DNS, reachability, latency, jitter, packet-loss, and throughput observations.
-3. Build only candidates supported by the target server's installed engines and Stargate UI.
-4. Validate each candidate against the exact core/version and required certificate, domain, port, and transport prerequisites.
-5. Rank candidates using measured results and explicit confidence/limitations.
-6. Export a Stargate-compatible inbound draft (JSON) and report.
-7. Require an explicit administrator action before applying/importing the inbound.
-8. Let Stargate UI create/manage users and assign the inbound to accounts.
+Hysteria2, TUIC, and WireGuard outputs are separate server configurations in FilterNet, not automatically Xray inbounds. They can be offered only where the integrated Stargate runtime has a native supported implementation. They must not create unmanaged duplicate services or listeners.
+
+## Automatic network-to-inbound workflow
+
+1. Select the diagnostic vantage point: this server, a selected interface, or an explicitly installed client-side probe where available.
+2. Run bounded network diagnostics and collect DNS, reachability, TLS, latency, jitter, packet-loss, and throughput measurements as appropriate.
+3. Use FilterNet's audit/profile logic as an initial candidate selector, not as proof that a profile is universally optimal.
+4. Generate candidates only for protocols and transports supported by this Stargate build and its installed engines.
+5. Validate each candidate against the exact engine/core version, port availability, certificate/domain prerequisites, and inbound schema.
+6. Test candidates in isolated temporary configurations/ports without replacing active production listeners.
+7. Rank candidates using measured reliability, handshake success, latency, jitter, loss, and throughput; show the test vantage point and confidence/limitations.
+8. Present the recommended inbound and alternatives in the same Stargate panel.
+9. After administrator approval, create the selected inbound directly in Stargate's existing database and runtime lifecycle.
+10. Manage users and assign the new inbound through the existing user/account screens.
 
 A VPS-side test measures the path from that VPS. It cannot, by itself, prove how every subscriber ISP/network behaves. Client-side or ISP-side tests are needed for client-specific conclusions.
 
 ## Safety and operational constraints
 
-- Diagnostics and generation are read-only by default.
-- No automatic firewall, sysctl/BBR, routing, interface, service, or package changes.
-- No automatic restart/replacement of Xray, WireGuard, AmneziaWG, Hysteria2, or TUIC services.
-- No deployment or execution of upstream `vps-setup.sh` / `deploy_vps()` routines.
+- Diagnostics and candidate generation are read-only until an administrator approves applying an inbound.
+- No automatic firewall, sysctl/BBR, routing, interface, package, or systemd changes.
+- No automatic restart/replacement of active protocol engines without an explicit managed operation.
+- No execution of upstream `vps-setup.sh` / `deploy_vps()` routines.
 - Secrets and private keys must be redacted from logs and reports.
-- Generated inbound drafts are validated and reviewed before import.
-- Upstream FilterNet copyright and MIT license notices must be preserved for reused code.
+- Generated candidates are validated against the actual installed runtime before being applied.
+- Preserve upstream FilterNet copyright and MIT license notices for reused code.
+
+## Development principles
+
+- This repository is the integration and release repository for the unified product.
+- Keep the stable Stargate UI repository unchanged.
+- Bring the required Stargate UI source and functionality into this repository; do not make runtime API calls between two separately deployed panels.
+- Keep module boundaries clean inside the same application so diagnostics and generators can be tested independently.
+- No second user database, no second panel, no required Gateway microservice.
 
 ## Current status
 
-Architecture/bootstrap stage. No production deployment or live server changes have been made.
+Architecture/bootstrap stage. The repository currently contains project documentation; the unified application source and runtime integration have not yet been implemented or deployed.
 
 ## License
 
