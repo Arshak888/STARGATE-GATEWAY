@@ -24,6 +24,23 @@ type DiagnosticsResult struct {
 // DiagnosticsService runs the vendored FilterNet probes inside the Gateway process.
 type DiagnosticsService struct{}
 
+// diagnosticsOptions is intentionally closed over server-controlled settings:
+// callers cannot choose output paths, interfaces, source IPs, URLs or cache paths.
+func diagnosticsOptions(includeSpeedtest bool) (filternet.Options, error) {
+	region, err := json.Marshal(filternet.DefaultGlobalRegionConfig())
+	if err != nil {
+		return filternet.Options{}, err
+	}
+	return filternet.Options{
+		Region:            "global",
+		RegionConfigJSON:  region,
+		RedactIP:          true,
+		Quick:             !includeSpeedtest,
+		SkipSpeedtest:     !includeSpeedtest,
+		SpeedtestDuration: 2500 * time.Millisecond,
+	}, nil
+}
+
 func (s *DiagnosticsService) Run(ctx context.Context, includeSpeedtest bool) (*DiagnosticsResult, error) {
 	select {
 	case diagnosticsRunGate <- struct{}{}:
@@ -34,19 +51,9 @@ func (s *DiagnosticsService) Run(ctx context.Context, includeSpeedtest bool) (*D
 		return nil, ErrDiagnosticsBusy
 	}
 
-	region, err := json.Marshal(filternet.DefaultGlobalRegionConfig())
+	opts, err := diagnosticsOptions(includeSpeedtest)
 	if err != nil {
 		return nil, err
-	}
-
-	opts := filternet.Options{
-		Region:            "global",
-		RegionConfigJSON:  region, // Inline config prevents FilterNet's region cache file writes.
-		RedactIP:          true,
-		Quick:             !includeSpeedtest,
-		SkipSpeedtest:     !includeSpeedtest,
-		SpeedtestDuration: 2500 * time.Millisecond,
-		// OutputHTMLPath, OutputJSONPath and WriteHTML deliberately remain empty/false.
 	}
 	report, err := filternet.Run(ctx, opts)
 	if err != nil {

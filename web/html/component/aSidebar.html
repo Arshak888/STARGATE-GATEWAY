@@ -99,6 +99,13 @@
                         title: '{{ i18n "menu.admins"}}'
                     },
                     {{ end }}
+                    {{ if .perms.superAdmin }}
+                    {
+                        key: '{{ .base_path }}panel/diagnostics',
+                        icon: 'radar-chart',
+                        title: 'Network diagnostics'
+                    },
+                    {{ end }}
                     {{ if .perms.manageResellers }}
                     {
                         key: '{{ .base_path }}panel/resellers',

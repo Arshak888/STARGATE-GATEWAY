@@ -1,0 +1,85 @@
+{{ template "page/head_start" . }}
+{{ template "page/head_end" . }}
+{{ template "page/body_start" . }}
+{{ template "page/shell_start" . }}
+<style>
+  .diagnostics-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+  .diagnostics-panel { border:1px solid var(--border,rgba(128,128,128,.22)); border-radius:10px; padding:16px; min-width:0; }
+  .diagnostics-muted { opacity:.68; line-height:1.6; }
+  .diagnostics-result { white-space:pre-wrap; overflow-wrap:anywhere; max-height:60vh; overflow:auto; font:12px/1.55 ui-monospace,monospace; }
+  .diagnostics-actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  @media(max-width:640px){ .diagnostics-actions .ant-btn { flex:1 1 100%; } }
+</style>
+<a-row :gutter="[12,12]">
+  <a-col :span="24">
+    <a-alert type="info" show-icon message="VPS-side network diagnostics"
+      description="Tests outbound connectivity from this Gateway server. Results do not represent the ISP or network quality experienced by end users. No firewall, routing, sysctl, BBR or service settings are changed." />
+  </a-col>
+  <a-col :span="24">
+    <div class="diagnostics-panel">
+      <h3>Network diagnostics</h3>
+      <p class="diagnostics-muted">Runs DNS, QUIC/DoQ, TLS/DPI, HTTP blocking, Fastly and cloud reachability checks. IP redaction is enabled. Reports are generated in memory and are not saved to disk.</p>
+      <div class="diagnostics-actions">
+        <a-checkbox v-model="includeSpeedtest">Include speed test (takes longer and transfers test data)</a-checkbox>
+        <a-button type="primary" icon="radar-chart" :loading="running" :disabled="running" @click="runDiagnostics">Run diagnostics</a-button>
+        <a-button v-if="report" icon="delete" @click="clearReport">Clear result</a-button>
+      </div>
+    </div>
+  </a-col>
+  <a-col :span="24" v-if="error">
+    <a-alert type="error" show-icon :message="error" />
+  </a-col>
+  <a-col :span="24" v-if="report">
+    <div class="diagnostics-grid">
+      <div class="diagnostics-panel"><div class="diagnostics-muted">Generated</div><strong>[[ report.generated_at_utc || '—' ]]</strong></div>
+      <div class="diagnostics-panel"><div class="diagnostics-muted">Region</div><strong>[[ report.region || '—' ]]</strong></div>
+      <div class="diagnostics-panel"><div class="diagnostics-muted">Report ID</div><strong>[[ report.report_id || '—' ]]</strong></div>
+      <div class="diagnostics-panel"><div class="diagnostics-muted">Verdict</div><strong>[[ report.summary && (report.summary.verdict || report.summary.title) || 'Completed' ]]</strong></div>
+    </div>
+    <div class="diagnostics-panel" style="margin-top:12px">
+      <h3>Diagnostic report</h3>
+      <pre class="diagnostics-result">[[ formattedReport ]]</pre>
+    </div>
+  </a-col>
+</a-row>
+{{ template "page/shell_end" . }}
+{{ template "page/body_scripts" . }}
+<script>
+  new Vue({
+    el: '#app',
+    data: {
+      pageTitle: 'Network diagnostics',
+      pageClass: 'diagnostics-page',
+      includeSpeedtest: false,
+      running: false,
+      report: null,
+      error: '',
+    },
+    computed: {
+      formattedReport() { return this.report ? JSON.stringify(this.report, null, 2) : ''; },
+    },
+    methods: {
+      async runDiagnostics() {
+        this.running = true;
+        this.error = '';
+        this.report = null;
+        try {
+          const response = await axios.post(basePath + 'panel/api/diagnostics/run', {
+            includeSpeedtest: this.includeSpeedtest,
+          }, { timeout: 125000 });
+          const payload = response.data || {};
+          if (payload.success === false) throw new Error(payload.msg || 'Diagnostics failed');
+          this.report = payload.obj || payload.data || payload;
+          this.$message.success('Diagnostics completed');
+        } catch (err) {
+          this.error = (err.response && err.response.data && err.response.data.msg)
+            || err.message || 'Diagnostics failed';
+        } finally {
+          this.running = false;
+        }
+      },
+      clearReport() { this.report = null; this.error = ''; },
+    },
+  });
+</script>
+{{ template "page/body_end" . }}
