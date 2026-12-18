@@ -54,8 +54,9 @@ jobs:
             cp stargate-ui/README_FA.md gateway/docs/upstream/README_FA_STARGATE_UI.md
           fi
 
-          # Import the complete application source and assets. Gateway's root
-          # README, license policy, and workflow are deliberately managed separately.
+          # Import application source and assets, but never overwrite Gateway's
+          # own Actions workflows. Upstream workflows are reviewed and ported
+          # individually after the baseline import.
           rsync -a \
             --exclude='.git/' \
             --exclude='README.md' \
@@ -63,12 +64,12 @@ jobs:
             --exclude='LICENSE' \
             --exclude='.gitmodules' \
             --exclude='third_party/' \
+            --exclude='.github/workflows/' \
             stargate-ui/ gateway/
 
-          # The application is a GPL-3.0 derivative of the stable Stargate UI base.
           cp stargate-ui/LICENSE gateway/LICENSE
 
-          cat > gateway/UPSTREAM_BASE.md <<'EOF'
+          cat > gateway/UPSTREAM_BASE.md <<EOF
           # Upstream application base
 
           Stargate Gateway incorporates the stable application source from
@@ -83,9 +84,7 @@ jobs:
           additions are distributed under GPL-3.0 as part of this derivative work.
           EOF
 
-          # Recreate the pinned Git submodules from the source repository's
-          # gitlinks. This keeps Xray-core and Telemt as pinned submodules rather
-          # than copying nested working trees or losing their commit identities.
+          # Recreate pinned Git submodules from upstream gitlinks.
           cd gateway
           while read -r key subpath; do
             name="${key#submodule.}"
