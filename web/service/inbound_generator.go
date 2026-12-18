@@ -10,7 +10,6 @@ import (
 	"net"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/mhsanaei/3x-ui/v2/database/model"
@@ -48,7 +47,7 @@ func (s *InboundGeneratorService) Generate(req InboundGeneratorRequest) (*Inboun
 		return nil, fmt.Errorf("port must be between 1 and 65535")
 	}
 	if req.Tag == "" {
-		req.Tag = strings.ReplaceAll(req.Profile, "-", "-")
+		req.Tag = req.Profile
 	}
 	if !generatorTagPattern.MatchString(req.Tag) {
 		return nil, fmt.Errorf("tag must be 1-64 characters using letters, numbers, dot, underscore or hyphen")
@@ -220,11 +219,3 @@ func validateGeneratorDomain(value string) error {
 	return nil
 }
 
-// ParseGeneratorPort is kept small and explicit for any future CLI/import adapter.
-func ParseGeneratorPort(value string) (int, error) {
-	port, err := strconv.Atoi(strings.TrimSpace(value))
-	if err != nil || port < 1 || port > 65535 {
-		return 0, fmt.Errorf("invalid TCP port")
-	}
-	return port, nil
-}
