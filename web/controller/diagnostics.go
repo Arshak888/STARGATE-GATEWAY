@@ -1,0 +1,64 @@
+package controller
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/mhsanaei/3x-ui/v2/web/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+type DiagnosticsController struct {
+	BaseController
+	diagnosticsService service.DiagnosticsService
+}
+
+func NewDiagnosticsController(g *gin.RouterGroup) *DiagnosticsController {
+	a := &DiagnosticsController{}
+	g.POST("/run", a.run)
+	return a
+}
+
+type diagnosticsRunRequest struct {
+	IncludeSpeedtest bool `json:"includeSpeedtest"`
+}
+
+func (a *DiagnosticsController) run(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1024)
+	var req diagnosticsRunRequest
+	if c.Request.ContentLength > 0 {
+		if err := c.ShouldBindJSON(&req); err != nil {
+			jsonMsg(c, "Invalid diagnostics request", err)
+			return
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Minute)
+	defer cancel()
+
+	result, err := a.diagnosticsService.Run(ctx, req.IncludeSpeedtest)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrDiagnosticsBusy):
+			c.JSON(http.StatusConflict, gin.H{"success": false, "msg": "A diagnostics run is already active"})
+		case errors.Is(err, context.DeadlineExceeded):
+			c.JSON(http.StatusGatewayTimeout, gin.H{"success": false, "msg": "Diagnostics timed out"})
+		case errors.Is(err, context.Canceled):
+			c.JSON(http.StatusRequestTimeout, gin.H{"success": false, "msg": "Diagnostics was canceled"})
+		default:
+			c.JSON(http.StatusBadGateway, gin.H{"success": false, "msg": "Diagnostics could not be completed"})
+		}
+		return
+	}
+
+	if c.Query("format") == "html" {
+		c.Header("Cache-Control", "no-store")
+		c.Data(http.StatusOK, "text/html; charset=utf-8", result.HTML)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	jsonObj(c, result.Report, nil)
+}
