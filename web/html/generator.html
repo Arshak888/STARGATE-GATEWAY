@@ -1,0 +1,117 @@
+{{ template "page/head_start" . }}
+{{ template "page/head_end" . }}
+{{ template "page/body_start" . }}
+{{ template "page/shell_start" . }}
+<style>
+.generator-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.generator-panel{border:1px solid var(--border,rgba(128,128,128,.22));border-radius:10px;padding:16px;min-width:0}
+.generator-muted{opacity:.68;line-height:1.6}
+.generator-result{white-space:pre-wrap;overflow-wrap:anywhere;max-height:52vh;overflow:auto;font:12px/1.55 ui-monospace,monospace}
+.generator-field{margin-bottom:12px}
+.generator-field label{display:block;font-weight:600;margin-bottom:6px}
+.generator-field input,.generator-field select{width:100%;min-height:36px;border:1px solid var(--border,rgba(128,128,128,.3));border-radius:6px;padding:6px 9px;background:var(--card-bg,#fff);color:inherit}
+.generator-actions{display:flex;flex-wrap:wrap;gap:10px}
+@media(max-width:640px){.generator-actions .ant-btn{flex:1 1 100%}}
+</style>
+<a-row :gutter="[12,12]">
+  <a-col :span="24">
+    <a-alert type="warning" show-icon message="Generated inbound drafts are not deployed automatically"
+      description="The generator creates a normal Stargate inbound draft only. It does not create customer accounts, start external daemons, alter firewall or routing settings, or reserve ports. Review the configuration before creating it." />
+  </a-col>
+  <a-col :span="24">
+    <div class="generator-panel">
+      <h3>Inbound profile generator</h3>
+      <p class="generator-muted">Generate an Xray inbound using Stargate's native inbound model. Reality key material is generated locally by Gateway. TLS profiles require certificate and private-key paths that already exist on this server.</p>
+      <div class="generator-grid">
+        <div class="generator-field">
+          <label>Profile</label>
+          <select v-model="form.profile">
+            <option value="vless-reality-vision">VLESS Reality · Vision</option>
+            <option value="vless-reality-xhttp">VLESS Reality · XHTTP</option>
+            <option value="vless-reality-grpc">VLESS Reality · gRPC</option>
+            <option value="vless-ws-tls">VLESS WebSocket · TLS</option>
+            <option value="vmess-ws-tls">VMess WebSocket · TLS</option>
+            <option value="trojan-tls">Trojan · TLS</option>
+          </select>
+        </div>
+        <div class="generator-field"><label>Listen port</label><input type="number" min="1" max="65535" v-model.number="form.port"></div>
+        <div class="generator-field"><label>Inbound remark</label><input v-model.trim="form.tag" maxlength="64" placeholder="edge-reality"></div>
+        <div class="generator-field"><label>Server name (SNI / certificate hostname)</label><input v-model.trim="form.serverName" placeholder="www.example.com"></div>
+        <div class="generator-field" v-if="needsPath"><label>Transport path / gRPC service name</label><input v-model.trim="form.path" :placeholder="form.profile === 'vless-reality-grpc' ? 'grpc-service' : '/gateway'"></div>
+        <div class="generator-field" v-if="needsTLS"><label>Certificate file (absolute server path)</label><input v-model.trim="form.certificateFile" placeholder="/etc/letsencrypt/live/example.com/fullchain.pem"></div>
+        <div class="generator-field" v-if="needsTLS"><label>Private key file (absolute server path)</label><input v-model.trim="form.keyFile" placeholder="/etc/letsencrypt/live/example.com/privkey.pem"></div>
+      </div>
+      <div class="generator-actions">
+        <a-button type="primary" icon="setting" :loading="generating" :disabled="generating || creating" @click="generate">Generate preview</a-button>
+        <a-button v-if="draft" type="primary" icon="plus" :loading="creating" :disabled="creating || generating" @click="createInbound">Create inbound in Stargate</a-button>
+        <a-button v-if="draft" icon="copy" @click="copyDraft">Copy JSON</a-button>
+        <a-button v-if="draft" icon="delete" @click="clearDraft">Clear</a-button>
+      </div>
+    </div>
+  </a-col>
+  <a-col :span="24" v-if="error"><a-alert type="error" show-icon :message="error" /></a-col>
+  <a-col :span="24" v-if="draft">
+    <div class="generator-panel">
+      <h3>Review generated inbound</h3>
+      <p class="generator-muted">The customer list is intentionally empty. After creation, add and assign accounts through the existing Stargate Accounts / Clients workflow.</p>
+      <div v-if="draft.clientInfo && draft.clientInfo.realityPublicKey">
+        <p><strong>Reality public key:</strong> <code>[[ draft.clientInfo.realityPublicKey ]]</code></p>
+        <p><strong>Reality short ID:</strong> <code>[[ draft.clientInfo.realityShortID ]]</code></p>
+      </div>
+      <ul><li v-for="warning in draft.warnings" :key="warning">[[ warning ]]</li></ul>
+      <pre class="generator-result">[[ formattedInbound ]]</pre>
+    </div>
+  </a-col>
+</a-row>
+{{ template "page/shell_end" . }}
+{{ template "page/body_scripts" . }}
+<script>
+new Vue({
+  el:'#app',
+  data:{
+    pageTitle:'Inbound generator',
+    pageClass:'inbound-generator-page',
+    form:{profile:'vless-reality-vision',port:443,tag:'edge-reality',serverName:'',path:'/gateway',certificateFile:'',keyFile:''},
+    generating:false,creating:false,draft:null,error:''
+  },
+  computed:{
+    needsTLS(){return ['vless-ws-tls','vmess-ws-tls','trojan-tls'].includes(this.form.profile)},
+    needsPath(){return ['vless-reality-xhttp','vless-reality-grpc','vless-ws-tls','vmess-ws-tls'].includes(this.form.profile)},
+    formattedInbound(){return this.draft?JSON.stringify(this.draft.inbound,null,2):''}
+  },
+  methods:{
+    async generate(){
+      this.generating=true;this.error='';this.draft=null;
+      try{
+        const response=await axios.post(basePath+'panel/api/generator/preview',this.form);
+        const payload=response.data||{};
+        if(payload.success===false)throw new Error(payload.msg||'Generation failed');
+        this.draft=payload.obj||payload.data||payload;
+        if(!this.draft||!this.draft.inbound)throw new Error('The server returned an invalid draft');
+        this.$message.success('Inbound draft generated');
+      }catch(err){
+        this.error=(err.response&&err.response.data&&err.response.data.msg)||err.message||'Generation failed';
+      }finally{this.generating=false}
+    },
+    async createInbound(){
+      if(!this.draft||!this.draft.inbound)return;
+      this.creating=true;this.error='';
+      try{
+        const response=await axios.post(basePath+'panel/api/inbounds/add',this.draft.inbound);
+        const payload=response.data||{};
+        if(payload.success===false)throw new Error(payload.msg||'Inbound creation failed');
+        this.$message.success('Inbound created successfully');
+        this.draft=null;
+        window.location.href=basePath+'panel/inbounds';
+      }catch(err){
+        this.error=(err.response&&err.response.data&&err.response.data.msg)||err.message||'Inbound creation failed';
+      }finally{this.creating=false}
+    },
+    copyDraft(){
+      navigator.clipboard.writeText(this.formattedInbound).then(()=>this.$message.success('JSON copied')).catch(()=>this.$message.error('Clipboard access failed'));
+    },
+    clearDraft(){this.draft=null;this.error=''}
+  }
+});
+</script>
+{{ template "page/body_end" . }}

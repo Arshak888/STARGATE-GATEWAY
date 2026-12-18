@@ -106,6 +106,13 @@
                         title: 'Network diagnostics'
                     },
                     {{ end }}
+                    {{ if .perms.superAdmin }}
+                    {
+                        key: '{{ .base_path }}panel/generator',
+                        icon: 'control',
+                        title: 'Inbound generator'
+                    },
+                    {{ end }}
                     {{ if .perms.manageResellers }}
                     {
                         key: '{{ .base_path }}panel/resellers',

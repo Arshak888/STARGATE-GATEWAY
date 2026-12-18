@@ -61,6 +61,10 @@ func (a *APIController) initRouter(g *gin.RouterGroup, customGeo *service.Custom
 	diagnostics.Use(requireSuperAdmin())
 	NewDiagnosticsController(diagnostics)
 
+	generator := api.Group("/generator")
+	generator.Use(requireSuperAdmin())
+	NewInboundGeneratorController(generator)
+
 	// Custom geo sources feed Xray routing, so they follow the Xray permission. They
 	// are ALSO read by the overview's geofiles dialog, which is why the group takes
 	// either claim: the Xray bit alone left the dialog unreachable for anyone whose

@@ -44,6 +44,7 @@ func (a *XUIController) initRouter(g *gin.RouterGroup) {
 	g.GET("/core", requirePerm(model.PermCoreSettings), a.coreSettings)
 	g.GET("/admins", requireSuperAdmin(), a.admins)
 	g.GET("/diagnostics", requireSuperAdmin(), a.diagnostics)
+	g.GET("/generator", requireSuperAdmin(), a.generator)
 	// Resellers is a permission and not requireSuperAdmin(), so a delegated admin can
 	// run their own resellers. The escalation that opens (assigning someone else's
 	// inbound to a reseller you then log in as) is closed in the service.
@@ -127,6 +128,10 @@ func (a *XUIController) admins(c *gin.Context) {
 // diagnostics renders the super-admin-only VPS network diagnostics page.
 func (a *XUIController) diagnostics(c *gin.Context) {
 	html(c, "diagnostics.html", "Network diagnostics", nil)
+}
+
+func (a *XUIController) generator(c *gin.Context) {
+	html(c, "generator.html", "Inbound generator", nil)
 }
 
 // resellers renders the Resellers management page.
