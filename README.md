@@ -74,7 +74,7 @@ A VPS-side test measures the path from that VPS. It cannot, by itself, prove how
 
 ## Current status
 
-Source-audit and integration-bootstrap stage. A controlled GitHub Actions workflow has been added to import the stable Stargate UI source at a pinned commit into the integration branch. The import has not yet been executed; no production server has been changed.
+Stable Stargate UI source import is complete on the `integration/stargate-ui-base` branch at the pinned upstream commit recorded in `UPSTREAM_BASE.md`. The next gate is automated baseline formatting, Go tests, and application build verification. FilterNet integration has not yet been merged into the application. No production server has been changed.
 
 ## License
 
