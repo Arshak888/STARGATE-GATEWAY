@@ -122,3 +122,43 @@ func TestExtractNetworkNFTMarkProvenanceIncludesHookMetadata(t *testing.T) {
 		t.Fatalf("unexpected nft match provenance: %#v", got[1])
 	}
 }
+
+
+func TestIPTablesMarkReachabilityFollowsCustomChainJumps(t *testing.T) {
+	raw := "*mangle\n:PREROUTING ACCEPT [0:0]\n:MARK_IN - [0:0]\n:UNUSED - [0:0]\n-A PREROUTING -p tcp -j MARK_IN\n-A MARK_IN -j MARK --set-mark 0x7\n-A UNUSED -j MARK --set-mark 0x8\nCOMMIT\n"
+	got := extractNetworkFirewallMarkProvenance(raw, "iptables")
+	if len(got) != 2 { t.Fatalf("got %d records, want 2: %#v", len(got), got) }
+	if got[0].Value != "0x7" || got[0].Reachability != "reachable-from-hook" || len(got[0].ReachableHooks) != 1 || got[0].ReachableHooks[0] != "prerouting" || got[0].Assessment != "prerouting-candidate" {
+		t.Fatalf("custom-chain assignment was not traced from PREROUTING: %#v", got[0])
+	}
+	if got[1].Value != "0x8" || got[1].Reachability != "not-proven-reachable" || len(got[1].ReachableHooks) != 0 {
+		t.Fatalf("unreferenced chain should not be marked reachable: %#v", got[1])
+	}
+}
+
+func TestIPTablesMarkReachabilityTracksOutputSeparately(t *testing.T) {
+	raw := "*mangle\n:OUTPUT ACCEPT [0:0]\n:LOCAL_MARK - [0:0]\n-A OUTPUT -j LOCAL_MARK\n-A LOCAL_MARK -j MARK --set-mark 0x9\nCOMMIT\n"
+	got := extractNetworkFirewallMarkProvenance(raw, "iptables")
+	if len(got) != 1 || got[0].Reachability != "reachable-from-hook" || !containsNetworkString(got[0].ReachableHooks, "output") || got[0].Assessment != "local-output-candidate" {
+		t.Fatalf("OUTPUT reachability was not kept distinct: %#v", got)
+	}
+}
+
+func TestNFTMarkReachabilityFollowsJumpFromBaseHook(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre","type":"filter","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"marks"}},
+		{"chain":{"family":"inet","table":"mangle","name":"orphan"}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"jump":{"target":"marks"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"marks","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":7}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"orphan","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":8}}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 2 { t.Fatalf("got %d records, want 2: %#v", len(got), got) }
+	if got[0].Value != "7" || got[0].Reachability != "reachable-from-hook" || got[0].Assessment != "prerouting-candidate" {
+		t.Fatalf("nft custom-chain assignment was not reachable from prerouting: %#v", got[0])
+	}
+	if got[1].Value != "8" || got[1].Reachability != "not-proven-reachable" {
+		t.Fatalf("nft orphan chain should remain unproven: %#v", got[1])
+	}
+}
