@@ -86,7 +86,7 @@ func normalizePolicyMark(value string) string {
 	if err != nil {
 		return strings.ToLower(strings.TrimSpace(value))
 	}
-	mask := ^uint64(0)
+	mask := uint64(0xffffffff)
 	if len(parts) == 2 {
 		parsed, parseErr := strconv.ParseUint(parts[1], 0, 64)
 		if parseErr != nil {
