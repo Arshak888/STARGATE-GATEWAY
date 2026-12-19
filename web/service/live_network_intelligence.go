@@ -101,6 +101,7 @@ func (s *LiveNetworkIntelligenceService) History() []LiveNetworkSnapshot {
 		out[i].UpInterfaces = append([]string(nil), out[i].UpInterfaces...)
 		out[i].Changes = append([]string(nil), out[i].Changes...)
 		out[i].Correlations = append([]NetworkPathCorrelation(nil), out[i].Correlations...)
+		out[i].TunnelHealth = append([]NetworkTunnelHealth(nil), out[i].TunnelHealth...)
 		out[i].Warnings = append([]string(nil), out[i].Warnings...)
 	}
 	return out
@@ -140,6 +141,14 @@ func buildLiveNetworkSnapshot(now time.Time, interfaces []LiveNetworkInterface, 
 	if status == "" {
 		status = "partial"
 	}
+	tunnelIssues := 0
+	for _, tunnel := range report.TunnelHealth {
+		switch tunnel.Status {
+		case "ready", "disabled", "dependency-only":
+		default:
+			tunnelIssues++
+		}
+	}
 	snapshot := &LiveNetworkSnapshot{
 		GeneratedAtUTC:  now,
 		Status:          status,
@@ -148,6 +157,8 @@ func buildLiveNetworkSnapshot(now time.Time, interfaces []LiveNetworkInterface, 
 		PolicyRuleCount: len(report.PolicyRules),
 		RouteCount:      len(report.Routes),
 		TunnelCount:     len(report.TunnelTopology),
+		TunnelIssueCount: tunnelIssues,
+		TunnelHealth:    append([]NetworkTunnelHealth(nil), report.TunnelHealth...),
 		WarningCount:    len(warnings),
 		Correlations:    append([]NetworkPathCorrelation(nil), report.Correlations...),
 		Warnings:        warnings,
@@ -156,7 +167,10 @@ func buildLiveNetworkSnapshot(now time.Time, interfaces []LiveNetworkInterface, 
 		interfaces: hashLiveNetworkValue(interfaces),
 		rules:      hashLiveNetworkValue(report.PolicyRules),
 		routes:     hashLiveNetworkValue(report.Routes),
-		tunnels:    hashLiveNetworkValue(report.TunnelTopology),
+		tunnels:    hashLiveNetworkValue(struct {
+			Topology []NetworkTunnelNode
+			Health   []NetworkTunnelHealth
+		}{report.TunnelTopology, report.TunnelHealth}),
 	}
 	return snapshot, state
 }
