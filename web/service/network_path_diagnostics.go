@@ -169,8 +169,8 @@ func parseNetworkRoutes(raw string) ([]NetworkPathRoute,error) {
 func networkValue(v any) string {
 	switch x:=v.(type) { case nil:return ""; case string:return x; case float64:return fmt.Sprintf("%.0f",x); default:return fmt.Sprint(x) }
 }
-var networkFirewallAssignmentPattern = regexp.MustCompile(`(?i)(?:--(?:set-xmark|set-mark|tproxy-mark)|(?:meta|ct)\\s+mark\\s+set)\\s+((?:0x[0-9a-f]+|[0-9]+)(?:/(?:0x[0-9a-f]+|[0-9]+))?)`)
-var networkFirewallMatchPattern = regexp.MustCompile(`(?i)--mark\\s+((?:0x[0-9a-f]+|[0-9]+)(?:/(?:0x[0-9a-f]+|[0-9]+))?)`)
+var networkFirewallAssignmentPattern = regexp.MustCompile(`(?i)(?:--(?:set-xmark|set-mark|tproxy-mark)|(?:meta|ct)\s+mark\s+set)\s+((?:0x[0-9a-f]+|[0-9]+)(?:/(?:0x[0-9a-f]+|[0-9]+))?)`)
+var networkFirewallMatchPattern = regexp.MustCompile(`(?i)--mark\s+((?:0x[0-9a-f]+|[0-9]+)(?:/(?:0x[0-9a-f]+|[0-9]+))?)`)
 
 func networkJSONMarkSelector(value any) bool {
 	switch item := value.(type) {
