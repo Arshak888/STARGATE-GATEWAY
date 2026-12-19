@@ -30,6 +30,37 @@ func networkFirewallMarkMismatchDetail(priority, policyMark string, firewall Net
 	return fmt.Sprintf("Policy rule priority %s uses this fwmark, but the inspected firewall did not expose a matching mark assignment. A mark may be assigned by another backend, namespace, or mechanism not visible to this inspection.", priority)
 }
 
+
+func correlateNetworkFirewallMarkOrder(rules []NetworkPathRule, firewall NetworkPathFirewall) []NetworkPathCorrelation {
+	var out []NetworkPathCorrelation
+	for _, rule := range rules {
+		if strings.TrimSpace(rule.FirewallMark) == "" {
+			continue
+		}
+		target := normalizePolicyMark(rule.FirewallMark)
+		for _, evidence := range firewall.MarkEvidence {
+			if evidence.Kind != "assignment" || normalizePolicyMark(evidence.Value) != target {
+				continue
+			}
+			subject := "Firewall mark " + rule.FirewallMark
+			detail := fmt.Sprintf("A matching mark assignment was observed in %s table %s, chain %s, rule %d. This is chain-local configuration evidence only; jump reachability, rule verdicts and packet traversal were not traced.", evidence.Backend, evidence.Table, evidence.Chain, evidence.RuleIndex)
+			severity := "info"
+			switch evidence.Assessment {
+			case "prerouting-candidate":
+				detail += " Its PREROUTING hook makes it a candidate for execution before the route lookup for forwarded traffic, subject to chain reachability and rule conditions."
+			case "local-output-candidate":
+				detail += " It is in OUTPUT; this alone does not establish that the local route was recalculated after the mark assignment."
+				severity = "warning"
+			default:
+				detail += " Hook ordering relative to route lookup could not be established from the available metadata."
+				severity = "warning"
+			}
+			out = append(out, NetworkPathCorrelation{Severity:severity, Subject:subject, Detail:detail})
+		}
+	}
+	return out
+}
+
 func correlateNetworkPath(rules []NetworkPathRule, routes []NetworkPathRoute, firewall NetworkPathFirewall, topology []NetworkTunnelNode) []NetworkPathCorrelation {
 	out := []NetworkPathCorrelation{}
 	routeTables := map[string]bool{}
