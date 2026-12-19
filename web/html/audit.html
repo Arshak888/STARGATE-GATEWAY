@@ -26,6 +26,7 @@
         <a-button icon="dashboard" :loading="healthRunning" :disabled="healthRunning" @click="runServiceHealth">Inspect service health</a-button>
         <a-button icon="bug" :loading="runtimeRunning" :disabled="runtimeRunning" @click="runRuntimeDiagnostics">Run runtime diagnostics</a-button>
         <a-button icon="deployment-unit" :loading="dependencyRunning" :disabled="dependencyRunning" @click="runDependencyDiagnostics">Inspect dependencies</a-button>
+        <a-button icon="check-circle" :loading="readinessRunning" :disabled="readinessRunning" @click="runProtocolReadiness">Protocol readiness</a-button>
       </div>
     </div>
   </a-col>
@@ -89,6 +90,26 @@
         <div class="audit-muted">[[ item.detail ]]</div>
       </div>
       <ul class="audit-list"><li v-for="note in dependencyReport.notes">[[ note ]]</li></ul>
+    </div>
+  </a-col>
+  <a-col :span="24" v-if="readinessError"><a-alert type="error" show-icon :message="readinessError" /></a-col>
+  <a-col :span="24" v-if="readinessReport">
+    <div class="audit-panel"><h3>Protocol Readiness</h3>
+      <p class="audit-muted">Per-enabled-inbound readiness, combined from core runtime, required dependencies, kernel socket presence and configured TLS file checks. Server-side evidence only.</p>
+      <div class="audit-grid">
+        <div class="audit-panel"><div class="audit-muted">Overall</div><strong>[[ readinessReport.status ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Checked</div><strong>[[ readinessReport.summary.checked ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Ready</div><strong>[[ readinessReport.summary.ready ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Attention</div><strong>[[ readinessReport.summary.attention ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Blocked</div><strong>[[ readinessReport.summary.blocked ]]</strong></div>
+      </div>
+      <div v-for="item in readinessReport.inbounds" :key="item.inboundId" style="padding:10px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
+        <strong>[[ item.severity.toUpperCase() ]] — [[ item.tag || ('Inbound #' + item.inboundId) ]]</strong>
+        <span> · [[ item.protocol ]] · Port [[ item.port ]] · [[ item.status ]]</span>
+        <ul v-if="item.findings.length"><li v-for="finding in item.findings">[[ finding ]]</li></ul>
+        <span v-else class="audit-muted">No blocking findings in the current snapshot.</span>
+      </div>
+      <ul class="audit-list"><li v-for="note in readinessReport.notes">[[ note ]]</li></ul>
     </div>
   </a-col>
   <a-col :span="24" v-if="report">
@@ -171,7 +192,7 @@
 <script>
   new Vue({
     el:'#app',
-    data:{pageTitle:'VPS audit',pageClass:'audit-page',running:false,report:null,error:'',deepRunning:false,deepReport:null,healthRunning:false,healthReport:null,healthError:'',runtimeRunning:false,runtimeReport:null,runtimeError:'',dependencyRunning:false,dependencyReport:null,dependencyError:''},
+    data:{pageTitle:'VPS audit',pageClass:'audit-page',running:false,report:null,error:'',deepRunning:false,deepReport:null,healthRunning:false,healthReport:null,healthError:'',runtimeRunning:false,runtimeReport:null,runtimeError:'',dependencyRunning:false,dependencyReport:null,dependencyError:'',readinessRunning:false,readinessReport:null,readinessError:''},
     methods:{
       async runAudit(){
         this.running=true; this.error=''; this.report=null;
@@ -219,7 +240,13 @@
         catch(err){ this.dependencyError=(err.response&&err.response.data&&err.response.data.msg)||err.message||'Dependency diagnostics failed'; }
         finally{this.dependencyRunning=false;}
       },
-      clearReport(){this.report=null;this.deepReport=null;this.healthReport=null;this.runtimeReport=null;this.dependencyReport=null;this.error='';this.healthError='';this.runtimeError='';this.dependencyError='';}
+      async runProtocolReadiness(){
+        this.readinessRunning=true; this.readinessError=''; this.readinessReport=null;
+        try{ const response=await axios.post(basePath+'panel/api/diagnostics/protocol-readiness',{},{timeout:35000}); const payload=response.data||{}; if(payload.success===false) throw new Error(payload.msg||'Protocol readiness failed'); this.readinessReport=payload.obj||payload.data||payload; this.$message.success('Protocol readiness inspection completed'); }
+        catch(err){ this.readinessError=(err.response&&err.response.data&&err.response.data.msg)||err.message||'Protocol readiness failed'; }
+        finally{this.readinessRunning=false;}
+      },
+      clearReport(){this.report=null;this.deepReport=null;this.healthReport=null;this.runtimeReport=null;this.dependencyReport=null;this.readinessReport=null;this.readinessError='';this.error='';this.healthError='';this.runtimeError='';this.dependencyError='';}
     }
   });
 </script>
