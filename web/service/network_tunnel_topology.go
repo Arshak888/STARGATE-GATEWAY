@@ -87,11 +87,5 @@ func buildNetworkTunnelTopology(vpns []VpnOutboundConfig, sshs []SshOutboundConf
 	}
 	return nodes,warnings
 
-
-// parseNetworkOutboundDependency extracts the tag of an Xray dialer dependency.
-func parseNetworkOutboundDependency(raw map[string]any) string {
-	if proxy,ok:=raw["proxySettings"].(map[string]any); ok { if tag:=networkValue(proxy["tag"]);tag!="" {return tag} }
-	if stream,ok:=raw["streamSettings"].(map[string]any);ok { if sockopt,ok:=stream["sockopt"].(map[string]any);ok{return networkValue(sockopt["dialerProxy"])} }
-	return ""
 }
 
