@@ -407,3 +407,26 @@ func TestNFTSharedMarkChainPreservesMultipleHookContexts(t *testing.T) {
 		t.Fatalf("multi-hook correlation did not remain conservative: %#v", corr)
 	}
 }
+
+
+func TestNFTSharedMarkChainPreservesSameHookBaseChains(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre_early","type":"filter","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"pre_late","type":"filter","hook":"prerouting","prio":-100}},
+		{"chain":{"family":"inet","table":"mangle","name":"shared_marks"}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre_early","expr":[{"jump":{"target":"shared_marks"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre_late","expr":[{"jump":{"target":"shared_marks"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"shared_marks","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":80}}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || len(got[0].HookContexts) != 2 || got[0].Assessment != "multi-base-chain-candidate" {
+		t.Fatalf("same-hook base-chain contexts were collapsed or mislabeled: %#v", got)
+	}
+	if got[0].HookContexts[0].BaseChain == got[0].HookContexts[1].BaseChain {
+		t.Fatalf("expected two distinct PREROUTING base chains: %#v", got[0].HookContexts)
+	}
+	corr := correlateNetworkFirewallMarkOrder([]NetworkPathRule{{Priority:"100", FirewallMark:"80"}}, NetworkPathFirewall{MarkEvidence:got})
+	if len(corr) != 1 || corr[0].Severity != "warning" || !strings.Contains(corr[0].Detail, "multiple base chains on the same hook") {
+		t.Fatalf("same-hook base-chain correlation did not remain conservative: %#v", corr)
+	}
+}
