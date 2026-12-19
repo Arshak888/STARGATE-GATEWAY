@@ -62,3 +62,21 @@ func TestCorrelateNetworkPathAcceptsMatchingMarkAssignment(t *testing.T) {
 		t.Fatalf("matching masked assignment should satisfy correlation: %#v", got)
 	}
 }
+
+
+func TestCorrelateNetworkFirewallMarkOrderClassifiesAssignments(t *testing.T) {
+	rules := []NetworkPathRule{{Priority:"100", FirewallMark:"0x1/0xff", Table:"100"}}
+	firewall := NetworkPathFirewall{MarkEvidence: []NetworkFirewallMarkEvidence{
+		{Kind:"assignment", Value:"0x1/0xff", Backend:"iptables", Table:"mangle", Chain:"PREROUTING", RuleIndex:3, Assessment:"prerouting-candidate"},
+		{Kind:"assignment", Value:"0x2", Backend:"iptables", Table:"mangle", Chain:"OUTPUT", RuleIndex:4, Assessment:"local-output-candidate"},
+	}}
+	got := correlateNetworkFirewallMarkOrder(rules, firewall)
+	if len(got) != 1 || got[0].Severity != "info" || !strings.Contains(got[0].Detail, "PREROUTING") || !strings.Contains(got[0].Detail, "chain-local") && !strings.Contains(got[0].Detail, "rule 3") {
+		t.Fatalf("unexpected PREROUTING correlation: %#v", got)
+	}
+	firewall.MarkEvidence = []NetworkFirewallMarkEvidence{{Kind:"assignment", Value:"0x1/0xff", Backend:"iptables", Table:"mangle", Chain:"OUTPUT", RuleIndex:4, Assessment:"local-output-candidate"}}
+	got = correlateNetworkFirewallMarkOrder(rules, firewall)
+	if len(got) != 1 || got[0].Severity != "warning" || !strings.Contains(got[0].Detail, "does not establish") {
+		t.Fatalf("unexpected OUTPUT correlation: %#v", got)
+	}
+}
