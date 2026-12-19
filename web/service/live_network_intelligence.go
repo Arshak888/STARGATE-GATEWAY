@@ -46,7 +46,7 @@ type LiveNetworkIntelligenceService struct {
 	history []LiveNetworkSnapshot
 }
 
-const liveNetworkHistoryLimit = 24
+const LiveNetworkHistoryLimit = 24
 
 var liveNetworkIntelligence = &LiveNetworkIntelligenceService{}
 
@@ -99,7 +99,7 @@ func (s *LiveNetworkIntelligenceService) History() []LiveNetworkSnapshot {
 
 func appendLiveNetworkHistory(history []LiveNetworkSnapshot, snapshot LiveNetworkSnapshot) []LiveNetworkSnapshot {
 	history = append(history, snapshot)
-	if len(history) > liveNetworkHistoryLimit {
+	if len(history) > LiveNetworkHistoryLimit {
 		history = append([]LiveNetworkSnapshot(nil), history[len(history)-liveNetworkHistoryLimit:]...)
 	}
 	return history
