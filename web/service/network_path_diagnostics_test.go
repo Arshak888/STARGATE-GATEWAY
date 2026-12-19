@@ -162,3 +162,40 @@ func TestNFTMarkReachabilityFollowsJumpFromBaseHook(t *testing.T) {
 		t.Fatalf("nft orphan chain should remain unproven: %#v", got[1])
 	}
 }
+
+
+func TestIPTablesUnconditionalVerdictsBlockLaterMarkRules(t *testing.T) {
+	for _, verdict := range []string{"ACCEPT", "DROP", "RETURN"} {
+		raw := "*mangle\n:PREROUTING ACCEPT [0:0]\n-A PREROUTING -j " + verdict + "\n-A PREROUTING -j MARK --set-mark 0x11\nCOMMIT\n"
+		got := extractNetworkFirewallMarkProvenance(raw, "iptables")
+		if len(got) != 1 || got[0].Reachability != "blocked-in-chain" || got[0].RuleReachability != "blocked-by-unconditional-verdict" || got[0].BlockedBy != verdict {
+			t.Fatalf("%s did not block later mark rule: %#v", verdict, got)
+		}
+	}
+}
+
+func TestIPTablesConditionalVerdictDoesNotBlockLaterMark(t *testing.T) {
+	raw := "*mangle\n:PREROUTING ACCEPT [0:0]\n-A PREROUTING -p tcp -j ACCEPT\n-A PREROUTING -j MARK --set-mark 0x12\nCOMMIT\n"
+	got := extractNetworkFirewallMarkProvenance(raw, "iptables")
+	if len(got) != 1 || got[0].Reachability != "reachable-from-hook" || got[0].RuleReachability != "reachable-in-chain" {
+		t.Fatalf("conditional verdict was incorrectly treated as unconditional: %#v", got)
+	}
+}
+
+func TestNFTUnconditionalDropBlocksLaterMark(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre","hook":"prerouting","prio":-150}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"drop":null}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":19}}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || got[0].Reachability != "blocked-in-chain" || got[0].BlockedBy != "DROP" {
+		t.Fatalf("unconditional nft drop did not block later mark: %#v", got)
+	}
+}
+
+func TestCorrelateNetworkFirewallMarkOrderIgnoresBlockedAssignment(t *testing.T) {
+	firewall := NetworkPathFirewall{MarkEvidence: []NetworkFirewallMarkEvidence{{Kind:"assignment",Value:"0x11",Reachability:"blocked-in-chain",RuleReachability:"blocked-by-unconditional-verdict",BlockedBy:"DROP"}}}
+	got := correlateNetworkFirewallMarkOrder([]NetworkPathRule{{Priority:"100",FirewallMark:"0x11"}},firewall)
+	if len(got) != 0 { t.Fatalf("blocked assignment produced a policy-routing correlation: %#v",got) }
+}
