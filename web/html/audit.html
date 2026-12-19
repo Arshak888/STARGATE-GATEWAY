@@ -23,10 +23,37 @@
         <a-button type="primary" icon="safety" :loading="running" :disabled="running" @click="runAudit">Run read-only audit</a-button>
         <a-button v-if="report" icon="delete" @click="clearReport">Clear result</a-button>
         <a-button icon="scan" :loading="deepRunning" :disabled="deepRunning" @click="runDeepAudit">Run inbound / TLS inspection</a-button>
+        <a-button icon="dashboard" :loading="healthRunning" :disabled="healthRunning" @click="runServiceHealth">Inspect service health</a-button>
       </div>
     </div>
   </a-col>
   <a-col :span="24" v-if="error"><a-alert type="error" show-icon :message="error" /></a-col>
+  <a-col :span="24" v-if="healthError"><a-alert type="error" show-icon :message="healthError" /></a-col>
+  <a-col :span="24" v-if="healthReport">
+    <div class="audit-panel">
+      <h3>Service Health Inspector</h3>
+      <p class="audit-muted">Read-only runtime snapshot of the Stargate panel and managed backend cores. No service-control commands are issued.</p>
+      <div class="audit-grid">
+        <div class="audit-panel"><div class="audit-muted">Overall status</div><strong>[[ healthReport.status ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Panel process</div><strong>[[ healthReport.panel.state ]] · PID [[ healthReport.panel.pid ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Panel uptime</div><strong>[[ Math.floor((healthReport.panel.uptimeSeconds || 0)/86400) ]]d [[ Math.floor(((healthReport.panel.uptimeSeconds || 0)%86400)/3600) ]]h [[ Math.floor(((healthReport.panel.uptimeSeconds || 0)%3600)/60) ]]m</strong></div>
+      </div>
+      <div class="audit-grid" style="margin-top:12px">
+        <div class="audit-panel"><div class="audit-muted">Running</div><strong>[[ healthReport.summary.running ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Idle</div><strong>[[ healthReport.summary.idle ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Stopped</div><strong>[[ healthReport.summary.stopped ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Errors</div><strong>[[ healthReport.summary.errors ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Not installed</div><strong>[[ healthReport.summary.notInstalled ]]</strong></div>
+      </div>
+      <h3 style="margin-top:16px">Managed cores</h3>
+      <div v-for="core in healthReport.cores" :key="core.name" style="padding:9px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
+        <strong>[[ core.name ]] — [[ core.state ]]</strong>
+        <span v-if="core.version"> · [[ core.version ]]</span>
+        <div class="audit-muted">[[ core.detail || (core.inbounds + ' configured inbounds') ]]</div>
+      </div>
+      <p class="audit-muted">This report reflects the panel's in-process view. It is not a full systemd dependency or external reachability test.</p>
+    </div>
+  </a-col>
   <a-col :span="24" v-if="report">
     <div class="audit-grid">
       <div class="audit-panel"><div class="audit-muted">Hostname</div><strong>[[ report.hostname ]]</strong></div>
@@ -107,7 +134,7 @@
 <script>
   new Vue({
     el:'#app',
-    data:{pageTitle:'VPS audit',pageClass:'audit-page',running:false,report:null,error:'',deepRunning:false,deepReport:null},
+    data:{pageTitle:'VPS audit',pageClass:'audit-page',running:false,report:null,error:'',deepRunning:false,deepReport:null,healthRunning:false,healthReport:null,healthError:''},
     methods:{
       async runAudit(){
         this.running=true; this.error=''; this.report=null;
@@ -132,7 +159,18 @@
         }catch(err){ this.error=(err.response&&err.response.data&&err.response.data.msg)||err.message||'Deep VPS audit failed'; }
         finally{this.deepRunning=false;}
       },
-      clearReport(){this.report=null;this.deepReport=null;this.error='';}
+      async runServiceHealth(){
+        this.healthRunning=true; this.healthError=''; this.healthReport=null;
+        try{
+          const response=await axios.post(basePath+'panel/api/diagnostics/service-health',{},{timeout:20000});
+          const payload=response.data||{};
+          if(payload.success===false) throw new Error(payload.msg||'Service health inspection failed');
+          this.healthReport=payload.obj||payload.data||payload;
+          this.$message.success('Service health inspection completed');
+        }catch(err){ this.healthError=(err.response&&err.response.data&&err.response.data.msg)||err.message||'Service health inspection failed'; }
+        finally{this.healthRunning=false;}
+      },
+      clearReport(){this.report=null;this.deepReport=null;this.healthReport=null;this.error='';this.healthError='';}
     }
   });
 </script>
