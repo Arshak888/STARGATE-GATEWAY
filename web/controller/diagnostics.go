@@ -19,6 +19,7 @@ type DiagnosticsController struct {
 func NewDiagnosticsController(g *gin.RouterGroup) *DiagnosticsController {
 	a := &DiagnosticsController{}
 	g.POST("/run", a.run)
+	g.POST("/audit", a.audit)
 	return a
 }
 
@@ -61,4 +62,20 @@ func (a *DiagnosticsController) run(c *gin.Context) {
 	}
 	c.Header("Cache-Control", "no-store")
 	jsonObj(c, result.Report, nil)
+}
+
+func (a *DiagnosticsController) audit(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
+	defer cancel()
+	report, err := (&service.VPSAuditService{}).Run(ctx)
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			c.JSON(http.StatusRequestTimeout, gin.H{"success": false, "msg": "VPS audit was canceled"})
+		} else {
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "VPS audit could not be completed"})
+		}
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	jsonObj(c, report, nil)
 }
