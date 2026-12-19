@@ -63,11 +63,11 @@ func ProbeFastlyDebianFull(ctx context.Context, pn *ProbeNet, ip string, timeout
 		false,
 		http.MethodGet,
 		nil,
-		map[string]string{"Range": "bytes=0-327679"},
+		map[string]string{"Range": "bytes=0-524287"},
 		0,
 		timeout,
 	)
-	complete := r.OK && (r.HTTPCode == 200 || r.HTTPCode == 206) && r.Bytes >= 300000
+	complete := r.OK && (r.HTTPCode == 200 || r.HTTPCode == 206) && r.Bytes >= 480000
 	var stage string
 	switch {
 	case complete:
@@ -78,8 +78,10 @@ func ProbeFastlyDebianFull(ctx context.Context, pn *ProbeNet, ip string, timeout
 		stage = "early_5kb"
 	case r.Bytes < 120000:
 		stage = "mid_41kb"
-	case r.Bytes < 300000:
+	case r.Bytes < 262144:
 		stage = "mid_128kb"
+	case r.Bytes < 480000:
+		stage = "mid_256kb"
 	default:
 		stage = "partial"
 	}
@@ -103,7 +105,7 @@ func ProbeFastlyDebianFull(ctx context.Context, pn *ProbeNet, ip string, timeout
 }
 
 func RunFastlyChecks(ctx context.Context, pn *ProbeNet) map[string]FastlyResult {
-	out := make(map[string]FastlyResult, 7)
+	out := make(map[string]FastlyResult, 10)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 
@@ -125,6 +127,8 @@ func RunFastlyChecks(ctx context.Context, pn *ProbeNet) map[string]FastlyResult 
 		{"151.101.130.132_full", "151.101.130.132"},
 		{"151.101.66.132_full", "151.101.66.132"},
 		{"146.75.118.132_full", "146.75.118.132"},
+		{"151.101.2.132_full", "151.101.2.132"},
+		{"151.101.194.132_full", "151.101.194.132"},
 	}
 
 	for _, rc := range rangeChecks {
