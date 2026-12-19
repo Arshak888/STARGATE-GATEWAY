@@ -181,6 +181,9 @@
           <strong>[[ item.kind ]] [[ item.value ]]</strong> · [[ item.backend ]] · [[ item.table || 'table unknown' ]]/[[ item.chain || 'chain unknown' ]] · rule # [[ item.ruleIndex ]]
           <span v-if="item.hook"> · hook [[ item.hook ]] (priority [[ item.hookPriority || 'unspecified' ]])</span>
           <div v-if="item.hookBaseChain">Base chain: [[ item.hookBaseChain ]] · type: [[ item.hookBaseChainType || 'unknown' ]] · priority context: [[ item.hookPriorityOrder || 'unknown' ]]</div>
+          <div v-if="(item.hookContexts || []).length > 1">Multiple originating base chains:
+            <div v-for="(ctx,ctxIndex) in item.hookContexts" :key="ctxIndex">[[ ctx.baseChain ]] · hook [[ ctx.hook ]] · type [[ ctx.chainType || 'unknown' ]] · priority [[ ctx.priority || 'unspecified' ]] · order [[ ctx.priorityOrder ]]</div>
+          </div>
           <div v-if="(item.hookEarlierChains || []).length">Earlier hook priorities: [[ item.hookEarlierChains.join(', ') ]]</div>
           <div v-if="(item.hookLaterChains || []).length">Later hook priorities: [[ item.hookLaterChains.join(', ') ]]</div>
           <div v-if="(item.hookPriorityPeers || []).length">Same-priority peers (relative order not established): [[ item.hookPriorityPeers.join(', ') ]]</div>
