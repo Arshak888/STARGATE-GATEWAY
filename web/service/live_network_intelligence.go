@@ -40,6 +40,7 @@ type liveNetworkState struct {
 	rules      string
 	routes     string
 	tunnels    string
+	tunnelHealth string
 }
 
 type LiveNetworkIntelligenceService struct {
@@ -167,12 +168,10 @@ func buildLiveNetworkSnapshot(now time.Time, interfaces []LiveNetworkInterface, 
 	}
 	state := &liveNetworkState{
 		interfaces: hashLiveNetworkValue(interfaces),
-		rules:      hashLiveNetworkValue(report.PolicyRules),
-		routes:     hashLiveNetworkValue(report.Routes),
-		tunnels:    hashLiveNetworkValue(struct {
-			Topology []NetworkTunnelNode
-			Health   []NetworkTunnelHealth
-		}{report.TunnelTopology, report.TunnelHealth}),
+		rules:        hashCanonicalNetworkRules(report.PolicyRules),
+		routes:       hashCanonicalNetworkRoutes(report.Routes),
+		tunnels:      hashLiveNetworkValue(report.TunnelTopology),
+		tunnelHealth: hashLiveNetworkValue(report.TunnelHealth),
 	}
 	return snapshot, state
 }
@@ -181,7 +180,7 @@ func compareLiveNetworkState(previous, current *liveNetworkState) []string {
 	if previous == nil || current == nil {
 		return []string{"Network baseline unavailable"}
 	}
-	changes := make([]string, 0, 4)
+	changes := make([]string, 0, 5)
 	if previous.interfaces != current.interfaces {
 		changes = append(changes, "Network interfaces changed")
 	}
@@ -193,6 +192,9 @@ func compareLiveNetworkState(previous, current *liveNetworkState) []string {
 	}
 	if previous.tunnels != current.tunnels {
 		changes = append(changes, "Configured tunnel topology changed")
+	}
+	if previous.tunnelHealth != current.tunnelHealth {
+		changes = append(changes, "Live tunnel carrier health changed")
 	}
 	if len(changes) == 0 {
 		changes = append(changes, "No structural network changes detected")
@@ -207,4 +209,31 @@ func hashLiveNetworkValue(value any) string {
 	}
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
+}
+
+func hashCanonicalNetworkRules(values []NetworkPathRule) string {
+	canonical := append([]NetworkPathRule(nil), values...)
+	sort.Slice(canonical, func(i, j int) bool {
+		a, b := canonical[i], canonical[j]
+		if a.Priority != b.Priority { return a.Priority < b.Priority }
+		if a.From != b.From { return a.From < b.From }
+		if a.To != b.To { return a.To < b.To }
+		if a.FirewallMark != b.FirewallMark { return a.FirewallMark < b.FirewallMark }
+		if a.Table != b.Table { return a.Table < b.Table }
+		return a.Action < b.Action
+	})
+	return hashLiveNetworkValue(canonical)
+}
+
+func hashCanonicalNetworkRoutes(values []NetworkPathRoute) string {
+	canonical := append([]NetworkPathRoute(nil), values...)
+	sort.Slice(canonical, func(i, j int) bool {
+		a, b := canonical[i], canonical[j]
+		if a.Table != b.Table { return a.Table < b.Table }
+		if a.Destination != b.Destination { return a.Destination < b.Destination }
+		if a.Device != b.Device { return a.Device < b.Device }
+		if a.Gateway != b.Gateway { return a.Gateway < b.Gateway }
+		return a.RouteType < b.RouteType
+	})
+	return hashLiveNetworkValue(canonical)
 }
