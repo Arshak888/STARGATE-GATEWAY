@@ -274,3 +274,34 @@ func TestNFTMarkHookPriorityUnavailableIsExplicit(t *testing.T) {
 		t.Fatalf("missing priority was not represented explicitly: %#v",got)
 	}
 }
+
+
+func TestNFTOutputRouteChainIsRerouteCandidate(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"out_route","type":"route","hook":"output","prio":-150}},
+		{"rule":{"family":"inet","table":"mangle","chain":"out_route","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":77}}]}}
+	]}`
+	got:=extractNetworkFirewallMarkProvenance(raw,"nftables")
+	if len(got)!=1 || got[0].Assessment!="local-output-reroute-candidate" || got[0].HookBaseChainType!="route" {
+		t.Fatalf("nft route OUTPUT chain not classified as reroute candidate: %#v",got)
+	}
+	corr:=correlateNetworkFirewallMarkOrder([]NetworkPathRule{{Priority:"100",FirewallMark:"77"}},NetworkPathFirewall{MarkEvidence:got})
+	if len(corr)!=1 || corr[0].Severity!="info" || !strings.Contains(corr[0].Detail,"new route lookup") {
+		t.Fatalf("route OUTPUT chain correlation missing reroute caveat: %#v",corr)
+	}
+}
+
+func TestNFTOutputFilterChainIsNotRerouteCandidate(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"filter","name":"out_filter","type":"filter","hook":"output","prio":0}},
+		{"rule":{"family":"inet","table":"filter","chain":"out_filter","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":78}}]}}
+	]}`
+	got:=extractNetworkFirewallMarkProvenance(raw,"nftables")
+	if len(got)!=1 || got[0].Assessment!="local-output-candidate" || got[0].HookBaseChainType!="filter" {
+		t.Fatalf("nft filter OUTPUT chain incorrectly treated as reroute candidate: %#v",got)
+	}
+	corr:=correlateNetworkFirewallMarkOrder([]NetworkPathRule{{Priority:"100",FirewallMark:"78"}},NetworkPathFirewall{MarkEvidence:got})
+	if len(corr)!=1 || corr[0].Severity!="warning" {
+		t.Fatalf("filter OUTPUT chain should retain a route-recalculation warning: %#v",corr)
+	}
+}
