@@ -35,6 +35,13 @@
       <div class="audit-panel"><div class="audit-muted">TCP SYN cookies</div><strong>[[ report.tcpSyncookies ]]</strong></div>
     </div>
     <div class="audit-grid" style="margin-top:12px">
+      <div class="audit-panel"><div class="audit-muted">CPU cores</div><strong>[[ report.resources.cpuCores ]]</strong></div>
+      <div class="audit-panel"><div class="audit-muted">Load average (1 / 5 / 15 min)</div><strong>[[ report.resources.load1m || '—' ]] / [[ report.resources.load5m || '—' ]] / [[ report.resources.load15m || '—' ]]</strong></div>
+      <div class="audit-panel"><div class="audit-muted">RAM utilization</div><strong>[[ report.resources.memoryTotalKb ? report.resources.memoryUsedPercent.toFixed(1) + '%' : 'Unavailable' ]]</strong><div class="audit-muted">[[ report.resources.memoryAvailableKb || 0 ]] KB available / [[ report.resources.memoryTotalKb || 0 ]] KB total</div></div>
+      <div class="audit-panel"><div class="audit-muted">Swap</div><strong>[[ report.resources.swapTotalKb ? Math.round((report.resources.swapTotalKb-report.resources.swapFreeKb)*100/report.resources.swapTotalKb) + '% used' : 'Not configured' ]]</strong><div class="audit-muted">[[ report.resources.swapFreeKb || 0 ]] KB free / [[ report.resources.swapTotalKb || 0 ]] KB total</div></div>
+      <div class="audit-panel"><div class="audit-muted">Host uptime</div><strong>[[ Math.floor((report.resources.uptimeSeconds || 0)/86400) ]]d [[ Math.floor(((report.resources.uptimeSeconds || 0)%86400)/3600) ]]h</strong></div>
+    </div>
+    <div class="audit-grid" style="margin-top:12px">
       <div class="audit-panel">
         <h3>Network interfaces</h3>
         <ul class="audit-list"><li v-for="item in report.interfaces" :key="item.name">[[ item.name ]] — [[ item.up ? 'UP' : 'DOWN' ]] — MTU [[ item.mtu ]]</li><li v-if="!report.interfaces.length">No non-loopback interfaces found.</li></ul>
