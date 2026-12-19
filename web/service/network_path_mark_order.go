@@ -31,10 +31,11 @@ type NetworkFirewallMarkEvidence struct {
 	HookPriorityPeers []string `json:"hookPriorityPeers,omitempty"`
 	HookEarlierChains []string `json:"hookEarlierChains,omitempty"`
 	HookLaterChains []string `json:"hookLaterChains,omitempty"`
+	HookBaseChainType string `json:"hookBaseChainType,omitempty"`
 }
 
-type networkFirewallChainInfo struct { hook, priority string }
-type networkFirewallHookContext struct { hook, baseChain, priority string; priorityValue int; priorityKnown bool; peers, earlier, later []string }
+type networkFirewallChainInfo struct { hook, priority, chainType string }
+type networkFirewallHookContext struct { hook, baseChain, priority, chainType string; priorityValue int; priorityKnown bool; peers, earlier, later []string }
 type networkFirewallMarkEdge struct { from, to string }
 
 func unconditionalIPTablesVerdict(line string) string {
@@ -163,7 +164,7 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		obj,_:=entry.(map[string]any); chain,_:=obj["chain"].(map[string]any)
 		if chain==nil { continue }
 		key:=networkValue(chain["family"])+"/"+networkValue(chain["table"])+"/"+networkValue(chain["name"])
-		chains[key]=networkFirewallChainInfo{hook:networkValue(chain["hook"]),priority:networkValue(chain["prio"])}
+		chains[key]=networkFirewallChainInfo{hook:networkValue(chain["hook"]),priority:networkValue(chain["prio"]),chainType:networkValue(chain["type"])}
 		known[key]=true
 	}
 	type pending struct { evidence NetworkFirewallMarkEvidence; key string }
@@ -204,6 +205,8 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 			ctx:=inherited[0]
 			item.evidence.Hook=ctx.hook
 			item.evidence.HookBaseChain=ctx.baseChain
+			item.evidence.HookBaseChainType=ctx.chainType
+			if ctx.hook=="output" && ctx.chainType=="route" { item.evidence.Assessment="local-output-reroute-candidate" }
 			item.evidence.HookPriority=ctx.priority
 			item.evidence.HookPriorityPeers=append([]string(nil),ctx.peers...)
 			item.evidence.HookEarlierChains=append([]string(nil),ctx.earlier...)
@@ -233,7 +236,7 @@ func buildNetworkNFTHookContexts(chains map[string]networkFirewallChainInfo, edg
 		hook:=strings.ToLower(info.hook)
 		if hook!="prerouting" && hook!="output" { continue }
 		value,err:=strconv.Atoi(info.priority)
-		ctx:=networkFirewallHookContext{hook:hook,baseChain:key,priority:info.priority,priorityValue:value,priorityKnown:err==nil}
+		ctx:=networkFirewallHookContext{hook:hook,baseChain:key,priority:info.priority,chainType:info.chainType,priorityValue:value,priorityKnown:err==nil}
 		contexts[key]=append(contexts[key],ctx)
 		if err==nil { group:=hook+"/"+strconv.Itoa(value); byPriority[group]=append(byPriority[group],key) }
 	}
