@@ -321,6 +321,29 @@ func TestNFTJumpToReturningChainKeepsCallerReachable(t *testing.T) {
 	}
 }
 
+func TestIPTablesConditionalReturnKeepsCallerReachable(t *testing.T) {
+	raw := "*mangle\n:PREROUTING ACCEPT [0:0]\n:MIXED - [0:0]\n-A PREROUTING -j MIXED\n-A PREROUTING -j MARK --set-mark 0x43\n-A MIXED -p tcp -j RETURN\n-A MIXED -j ACCEPT\nCOMMIT\n"
+	got := extractNetworkFirewallMarkProvenance(raw, "iptables")
+	if len(got) != 1 || got[0].Value != "0x43" || got[0].Reachability != "reachable-from-hook" {
+		t.Fatalf("conditional RETURN branch should preserve caller reachability: %#v", got)
+	}
+}
+
+func TestNFTConditionalReturnKeepsCallerReachable(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"mixed"}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"jump":{"target":"mixed"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":69}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"mixed","expr":[{"match":{"left":{"meta":{"key":"l4proto"}},"op":"==","right":"tcp"}},{"return":null}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"mixed","expr":[{"accept":null}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || got[0].Value != "69" || got[0].Reachability != "reachable-from-hook" {
+		t.Fatalf("conditional nft RETURN branch should preserve caller reachability: %#v", got)
+	}
+}
+
 func TestNFTOutputRouteChainIsRerouteCandidate(t *testing.T) {
 	raw := `{"nftables":[
 		{"chain":{"family":"inet","table":"mangle","name":"out_route","type":"route","hook":"output","prio":-150}},
