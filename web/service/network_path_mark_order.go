@@ -138,7 +138,14 @@ func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 			item.evidence.Reachability="blocked-in-chain"
 		case len(reachable)>0:
 			item.evidence.Reachability="reachable-from-hook"
-			if containsNetworkString(reachable,"prerouting") { item.evidence.Assessment="prerouting-candidate" } else if containsNetworkString(reachable,"output") { item.evidence.Assessment="local-output-candidate" }
+			if containsNetworkString(reachable,"prerouting") {
+				item.evidence.Assessment="prerouting-candidate"
+			} else if containsNetworkString(reachable,"output") && !(item.evidence.Hook=="output" && item.evidence.HookBaseChainType=="route") {
+				item.evidence.Assessment="local-output-candidate"
+			}
+			if item.evidence.Hook=="output" && item.evidence.HookBaseChainType=="route" {
+				item.evidence.Assessment="local-output-reroute-candidate"
+			}
 		case known[item.chainKey]:
 			item.evidence.Reachability="not-proven-reachable"
 		default:
