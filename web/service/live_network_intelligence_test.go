@@ -12,12 +12,16 @@ func TestBuildLiveNetworkSnapshotRedactsInterfaceAddresses(t *testing.T) {
 		PolicyRules: []NetworkPathRule{{Priority: "100", Table: "100"}},
 		Routes: []NetworkPathRoute{{Destination: "default", Device: "eth0"}},
 		TunnelTopology: []NetworkTunnelNode{{Tag: "vpn", Interface: "wg0", Enabled: true}},
+		TunnelHealth: []NetworkTunnelHealth{{Tag: "vpn", Interface: "wg0", Enabled: true, Status: "link-down", Detail: "carrier down"}},
 		Correlations: []NetworkPathCorrelation{{Severity: "info", Subject: "sample", Detail: "safe summary"}},
 	}
 	interfaces := []LiveNetworkInterface{{Name: "eth0", Up: true, MTU: 1500}, {Name: "wg0", Up: true, MTU: 1420}}
 	got, state := buildLiveNetworkSnapshot(now, interfaces, report, nil)
 	if got.InterfaceCount != 2 || got.PolicyRuleCount != 1 || got.RouteCount != 1 || got.TunnelCount != 1 {
 		t.Fatalf("unexpected snapshot summary: %#v", got)
+	}
+	if got.TunnelIssueCount != 1 || len(got.TunnelHealth) != 1 || got.TunnelHealth[0].Status != "link-down" {
+		t.Fatalf("tunnel health summary missing: %#v", got)
 	}
 	if len(got.UpInterfaces) != 2 || got.UpInterfaces[0] != "eth0" {
 		t.Fatalf("unexpected up interfaces: %#v", got.UpInterfaces)
@@ -50,14 +54,15 @@ func TestCompareLiveNetworkState(t *testing.T) {
 func TestLiveNetworkHistoryIsBoundedAndCopied(t *testing.T) {
 	s := &LiveNetworkIntelligenceService{}
 	for i := 0; i < LiveNetworkHistoryLimit+3; i++ {
-		s.history = appendLiveNetworkHistory(s.history, LiveNetworkSnapshot{Changes: []string{"sample"}})
+		s.history = appendLiveNetworkHistory(s.history, LiveNetworkSnapshot{Changes: []string{"sample"}, TunnelHealth: []NetworkTunnelHealth{{Tag: "vpn", Status: "ready"}}})
 	}
 	history := s.History()
 	if len(history) != LiveNetworkHistoryLimit {
 		t.Fatalf("history length = %d, want %d", len(history), LiveNetworkHistoryLimit)
 	}
 	history[0].Changes[0] = "mutated"
-	if s.history[0].Changes[0] == "mutated" {
+	history[0].TunnelHealth[0].Status = "mutated"
+	if s.history[0].Changes[0] == "mutated" || s.history[0].TunnelHealth[0].Status == "mutated" {
 		t.Fatal("History exposed internal slice storage")
 	}
 }
