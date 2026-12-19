@@ -47,3 +47,14 @@ func TestBoundedNetworkOutputAllowsExactLimit(t *testing.T) {
 		t.Fatal("exact-limit output was incorrectly marked as overflow")
 	}
 }
+
+func TestSummarizeNetworkFirewallExtractsMarks(t *testing.T) {
+	raw := "*mangle\n-A PREROUTING -m mark --mark 0x1/0xff -j ACCEPT\n-A OUTPUT -j MARK --set-mark 0x42\nCOMMIT\n"
+	got := summarizeNetworkFirewall(raw, "iptables")
+	if len(got.MarkValues) != 2 || !networkFirewallHasMark(got, "0x1/0xff") || !networkFirewallHasMark(got, "0x42") {
+		t.Fatalf("unexpected extracted firewall marks: %#v", got.MarkValues)
+	}
+	if networkFirewallHasMark(got, "0x2/0xff") {
+		t.Fatalf("unrelated firewall mark incorrectly matched: %#v", got.MarkValues)
+	}
+}
