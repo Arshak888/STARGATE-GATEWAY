@@ -1,9 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"strings"
 	"time"
@@ -94,13 +97,47 @@ func (NetworkPathDiagnosticsService) Run(ctx context.Context) (*NetworkPathRepor
 	return r,nil
 }
 
-func readNetworkCommand(ctx context.Context, name string, args ...string) (string,error) {
-	if _,err:=exec.LookPath(name); err!=nil { return "",err }
-	cctx,cancel:=context.WithTimeout(ctx,3*time.Second); defer cancel()
-	out,err:=exec.CommandContext(cctx,name,args...).Output()
-	if err!=nil { return "",err }
-	if len(out)>2*1024*1024 { return "",fmt.Errorf("inspection output exceeds limit") }
-	return string(out),nil
+const networkCommandOutputLimit = 2 * 1024 * 1024
+
+var errNetworkCommandOutputLimit = errors.New("inspection output exceeds limit")
+
+type boundedNetworkOutput struct {
+	bytes.Buffer
+	limit    int
+	exceeded bool
+}
+
+func (b *boundedNetworkOutput) Write(p []byte) (int, error) {
+	remaining := b.limit - b.Len()
+	if remaining <= 0 {
+		b.exceeded = true
+		return 0, errNetworkCommandOutputLimit
+	}
+	if len(p) > remaining {
+		_, _ = b.Buffer.Write(p[:remaining])
+		b.exceeded = true
+		return remaining, errNetworkCommandOutputLimit
+	}
+	return b.Buffer.Write(p)
+}
+
+func readNetworkCommand(ctx context.Context, name string, args ...string) (string, error) {
+	if _, err := exec.LookPath(name); err != nil {
+		return "", err
+	}
+	cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+
+	output := &boundedNetworkOutput{limit: networkCommandOutputLimit}
+	cmd := exec.CommandContext(cctx, name, args...)
+	cmd.Stdout = output
+	cmd.Stderr = io.Discard
+	if err := cmd.Run(); output.exceeded {
+		return "", errNetworkCommandOutputLimit
+	} else if err != nil {
+		return "", err
+	}
+	return output.String(), nil
 }
 
 func parseNetworkPolicyRules(raw string) ([]NetworkPathRule,error) {
