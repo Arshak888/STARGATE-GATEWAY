@@ -3,11 +3,12 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
-// NetworkFirewallMarkEvidence records where a mark assignment or match was
-// observed. It describes configuration order, not proof of packet traversal.
+// NetworkFirewallMarkEvidence records mark configuration and conservative
+// reachability from a base hook. Reachability is structural, not packet proof.
 type NetworkFirewallMarkEvidence struct {
 	Kind string `json:"kind"`
 	Value string `json:"value"`
@@ -19,119 +20,175 @@ type NetworkFirewallMarkEvidence struct {
 	HookPriority string `json:"hookPriority,omitempty"`
 	OrderScope string `json:"orderScope"`
 	Assessment string `json:"assessment"`
+	Reachability string `json:"reachability"`
+	ReachableHooks []string `json:"reachableHooks,omitempty"`
 }
 
-type networkFirewallChainInfo struct {
-	hook string
-	priority string
-}
+type networkFirewallChainInfo struct { hook, priority string }
+type networkFirewallMarkEdge struct { from, to string }
+
+var networkFirewallJumpPattern = regexp.MustCompile(`(?:^|\\s)-(?:j|g)\\s+([^\\s]+)`)
 
 func classifyFirewallMarkEvidence(backend, table, chain, hook, priority string) (string, string) {
 	if backend == "iptables" {
-		if strings.EqualFold(table, "mangle") && strings.EqualFold(chain, "PREROUTING") {
-			return "chain-local", "prerouting-candidate"
-		}
-		if strings.EqualFold(table, "mangle") && strings.EqualFold(chain, "OUTPUT") {
-			return "chain-local", "local-output-candidate"
-		}
+		if strings.EqualFold(table, "mangle") && strings.EqualFold(chain, "PREROUTING") { return "chain-local", "prerouting-candidate" }
+		if strings.EqualFold(table, "mangle") && strings.EqualFold(chain, "OUTPUT") { return "chain-local", "local-output-candidate" }
 		return "chain-local", "order-not-established"
 	}
 	if backend == "nftables" {
 		switch strings.ToLower(hook) {
-		case "prerouting":
-			return "chain-local", "prerouting-candidate"
-		case "output":
-			return "chain-local", "local-output-candidate"
-		default:
-			return "chain-local", "order-not-established"
+		case "prerouting": return "chain-local", "prerouting-candidate"
+		case "output": return "chain-local", "local-output-candidate"
 		}
 	}
-	return "unknown", "order-not-established"
+	return "chain-local", "order-not-established"
+}
+
+func markReachability(hooks map[string][]string, chain string) []string {
+	return append([]string(nil), hooks[chain]...)
 }
 
 func extractNetworkFirewallMarkProvenance(raw, backend string) []NetworkFirewallMarkEvidence {
-	if backend == "iptables" {
-		var result []NetworkFirewallMarkEvidence
-		table := ""
-		indices := map[string]int{}
-		for _, line := range strings.Split(raw, "\n") {
-			line = strings.TrimSpace(line)
-			if strings.HasPrefix(line, "*") {
-				table = strings.TrimPrefix(line, "*")
-				continue
-			}
-			if !strings.HasPrefix(line, "-A ") {
-				continue
-			}
-			fields := strings.Fields(line)
-			if len(fields) < 3 {
-				continue
-			}
-			chain := fields[1]
-			key := table + "/" + chain
-			indices[key]++
-			index := indices[key]
-			orderScope, assessment := classifyFirewallMarkEvidence(backend, table, chain, "", "")
-			for _, found := range networkFirewallAssignmentPattern.FindAllStringSubmatch(line, -1) {
-				if len(found) > 1 {
-					result = append(result, NetworkFirewallMarkEvidence{Kind:"assignment", Value:strings.ToLower(found[1]), Backend:backend, Table:table, Chain:chain, RuleIndex:index, OrderScope:orderScope, Assessment:assessment})
-				}
-			}
-			for _, found := range networkFirewallMatchPattern.FindAllStringSubmatch(line, -1) {
-				if len(found) > 1 {
-					result = append(result, NetworkFirewallMarkEvidence{Kind:"match", Value:strings.ToLower(found[1]), Backend:backend, Table:table, Chain:chain, RuleIndex:index, OrderScope:orderScope, Assessment:assessment})
-				}
-			}
-		}
-		return result
-	}
-	if backend != "nftables" {
-		return nil
-	}
-	decoder := json.NewDecoder(strings.NewReader(raw))
-	decoder.UseNumber()
-	var root map[string]any
-	if decoder.Decode(&root) != nil {
-		return nil
-	}
-	entries, _ := root["nftables"].([]any)
-	chains := map[string]networkFirewallChainInfo{}
-	indices := map[string]int{}
-	for _, entry := range entries {
-		obj, _ := entry.(map[string]any)
-		chain, _ := obj["chain"].(map[string]any)
-		if chain == nil {
-			continue
-		}
-		key := networkValue(chain["family"]) + "/" + networkValue(chain["table"]) + "/" + networkValue(chain["name"])
-		chains[key] = networkFirewallChainInfo{hook:networkValue(chain["hook"]), priority:networkValue(chain["prio"])}
-	}
+	if backend == "iptables" { return extractIPTablesMarkProvenance(raw) }
+	if backend == "nftables" { return extractNFTMarkProvenance(raw) }
+	return nil
+}
+
+func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 	var result []NetworkFirewallMarkEvidence
-	for _, entry := range entries {
-		obj, _ := entry.(map[string]any)
-		rule, _ := obj["rule"].(map[string]any)
-		if rule == nil {
+	table := ""
+	indices := map[string]int{}
+	edges := []networkFirewallMarkEdge{}
+	known := map[string]bool{}
+	type pending struct { evidence NetworkFirewallMarkEvidence; chainKey string }
+	var pendingEvidence []pending
+	for _, line := range strings.Split(raw, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "*") { table = strings.TrimPrefix(line, "*"); continue }
+		if strings.HasPrefix(line, ":") {
+			fields := strings.Fields(line)
+			if len(fields)>0 { known[table+"/"+strings.TrimPrefix(fields[0],":")] = true }
 			continue
 		}
-		family, table, chain := networkValue(rule["family"]), networkValue(rule["table"]), networkValue(rule["chain"])
-		key := family + "/" + table + "/" + chain
+		if !strings.HasPrefix(line, "-A ") { continue }
+		fields := strings.Fields(line)
+		if len(fields)<3 { continue }
+		chain := fields[1]
+		key := table+"/"+chain
+		known[key] = true
 		indices[key]++
-		info := chains[key]
-		orderScope, assessment := classifyFirewallMarkEvidence(backend, table, chain, info.hook, info.priority)
-		exprs, _ := rule["expr"].([]any)
-		for _, expression := range exprs {
-			item, _ := expression.(map[string]any)
-			if mangle, ok := item["mangle"].(map[string]any); ok && networkJSONMarkSelector(mangle["key"]) {
-				if value, ok := networkJSONMarkScalar(mangle["value"]); ok {
-					result = append(result, NetworkFirewallMarkEvidence{Kind:"assignment", Value:fmt.Sprint(value), Backend:backend, Table:table, Chain:chain, RuleIndex:indices[key], Hook:info.hook, HookPriority:info.priority, OrderScope:orderScope, Assessment:assessment})
-				}
-			}
-			if match, ok := item["match"].(map[string]any); ok && networkJSONMarkSelector(match["left"]) {
-				if value, ok := networkJSONMarkScalar(match["right"]); ok {
-					result = append(result, NetworkFirewallMarkEvidence{Kind:"match", Value:fmt.Sprint(value), Backend:backend, Table:table, Chain:chain, RuleIndex:indices[key], Hook:info.hook, HookPriority:info.priority, OrderScope:orderScope, Assessment:assessment})
-				}
-			}
+		for _, match := range networkFirewallJumpPattern.FindAllStringSubmatch(line,-1) {
+			if len(match)>1 && match[1]!="" { edges=append(edges,networkFirewallMarkEdge{from:key,to:table+"/"+match[1]}) }
 		}
+		orderScope, assessment := classifyFirewallMarkEvidence("iptables",table,chain,"","")
+		for _, found := range networkFirewallAssignmentPattern.FindAllStringSubmatch(line,-1) {
+			if len(found)>1 { pendingEvidence=append(pendingEvidence,pending{NetworkFirewallMarkEvidence{Kind:"assignment",Value:strings.ToLower(found[1]),Backend:"iptables",Table:table,Chain:chain,RuleIndex:indices[key],OrderScope:orderScope,Assessment:assessment},key}) }
+		}
+		for _, found := range networkFirewallMatchPattern.FindAllStringSubmatch(line,-1) {
+			if len(found)>1 { pendingEvidence=append(pendingEvidence,pending{NetworkFirewallMarkEvidence{Kind:"match",Value:strings.ToLower(found[1]),Backend:"iptables",Table:table,Chain:chain,RuleIndex:indices[key],OrderScope:orderScope,Assessment:assessment},key}) }
+		}
+	}
+	hooks:=map[string][]string{}
+	for _, base:=range []struct{key,hook string}{{"mangle/PREROUTING","prerouting"},{"mangle/OUTPUT","output"}} {
+		if known[base.key] { hooks[base.key]=[]string{base.hook} }
+	}
+	propagateFirewallHookReachability(hooks,edges)
+	for _, item:=range pendingEvidence {
+		reachable:=markReachability(hooks,item.chainKey)
+		item.evidence.ReachableHooks=reachable
+		switch {
+		case len(reachable)>0:
+			item.evidence.Reachability="reachable-from-hook"
+			if containsNetworkString(reachable,"prerouting") { item.evidence.Assessment="prerouting-candidate" } else if containsNetworkString(reachable,"output") { item.evidence.Assessment="local-output-candidate" }
+		case known[item.chainKey]:
+			item.evidence.Reachability="not-proven-reachable"
+		default:
+			item.evidence.Reachability="reachability-unknown"
+		}
+		result=append(result,item.evidence)
 	}
 	return result
+}
+
+func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
+	decoder:=json.NewDecoder(strings.NewReader(raw)); decoder.UseNumber()
+	var root map[string]any
+	if decoder.Decode(&root)!=nil { return nil }
+	entries,_:=root["nftables"].([]any)
+	chains:=map[string]networkFirewallChainInfo{}
+	edges:=[]networkFirewallMarkEdge{}
+	known:=map[string]bool{}
+	indices:=map[string]int{}
+	for _,entry:=range entries {
+		obj,_:=entry.(map[string]any); chain,_:=obj["chain"].(map[string]any)
+		if chain==nil { continue }
+		key:=networkValue(chain["family"])+"/"+networkValue(chain["table"])+"/"+networkValue(chain["name"])
+		chains[key]=networkFirewallChainInfo{hook:networkValue(chain["hook"]),priority:networkValue(chain["prio"])}
+		known[key]=true
+	}
+	type pending struct { evidence NetworkFirewallMarkEvidence; key string }
+	var pendingEvidence []pending
+	for _,entry:=range entries {
+		obj,_:=entry.(map[string]any); rule,_:=obj["rule"].(map[string]any)
+		if rule==nil { continue }
+		family,table,chain:=networkValue(rule["family"]),networkValue(rule["table"]),networkValue(rule["chain"])
+		key:=family+"/"+table+"/"+chain; known[key]=true; indices[key]++
+		info:=chains[key]
+		orderScope,assessment:=classifyFirewallMarkEvidence("nftables",table,chain,info.hook,info.priority)
+		exprs,_:=rule["expr"].([]any)
+		for _,expression:=range exprs {
+			item,_:=expression.(map[string]any)
+			for _,verb:=range []string{"jump","goto"} {
+				if target,ok:=item[verb].(map[string]any); ok {
+					if name:=networkValue(target["target"]); name!="" { edges=append(edges,networkFirewallMarkEdge{from:key,to:family+"/"+table+"/"+name}) }
+				}
+			}
+			if mangle,ok:=item["mangle"].(map[string]any); ok && networkJSONMarkSelector(mangle["key"]) {
+				if value,ok:=networkJSONMarkScalar(mangle["value"]); ok { pendingEvidence=append(pendingEvidence,pending{NetworkFirewallMarkEvidence{Kind:"assignment",Value:fmt.Sprint(value),Backend:"nftables",Table:table,Chain:chain,RuleIndex:indices[key],Hook:info.hook,HookPriority:info.priority,OrderScope:orderScope,Assessment:assessment},key}) }
+			}
+			if match,ok:=item["match"].(map[string]any); ok && networkJSONMarkSelector(match["left"]) {
+				if value,ok:=networkJSONMarkScalar(match["right"]); ok { pendingEvidence=append(pendingEvidence,pending{NetworkFirewallMarkEvidence{Kind:"match",Value:fmt.Sprint(value),Backend:"nftables",Table:table,Chain:chain,RuleIndex:indices[key],Hook:info.hook,HookPriority:info.priority,OrderScope:orderScope,Assessment:assessment},key}) }
+			}
+		}
+	}
+	hooks:=map[string][]string{}
+	for key,info:=range chains {
+		switch strings.ToLower(info.hook) {
+		case "prerouting": hooks[key]=[]string{"prerouting"}
+		case "output": hooks[key]=[]string{"output"}
+		}
+	}
+	propagateFirewallHookReachability(hooks,edges)
+	var result []NetworkFirewallMarkEvidence
+	for _,item:=range pendingEvidence {
+		reachable:=markReachability(hooks,item.key); item.evidence.ReachableHooks=reachable
+		switch {
+		case len(reachable)>0:
+			item.evidence.Reachability="reachable-from-hook"
+			if containsNetworkString(reachable,"prerouting") { item.evidence.Assessment="prerouting-candidate" } else if containsNetworkString(reachable,"output") { item.evidence.Assessment="local-output-candidate" }
+		case known[item.key]: item.evidence.Reachability="not-proven-reachable"
+		default: item.evidence.Reachability="reachability-unknown"
+		}
+		result=append(result,item.evidence)
+	}
+	return result
+}
+
+func propagateFirewallHookReachability(hooks map[string][]string, edges []networkFirewallMarkEdge) {
+	changed:=true
+	for pass:=0; changed && pass<=len(edges); pass++ {
+		changed=false
+		for _,edge:=range edges {
+			for _,hook:=range hooks[edge.from] {
+				if !containsNetworkString(hooks[edge.to],hook) {
+					hooks[edge.to]=append(hooks[edge.to],hook); changed=true
+				}
+			}
+		}
+	}
+}
+
+func containsNetworkString(values []string, value string) bool {
+	for _,item:=range values { if item==value { return true } }
+	return false
 }
