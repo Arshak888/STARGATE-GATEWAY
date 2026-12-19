@@ -66,3 +66,31 @@ func TestLiveNetworkHistoryIsBoundedAndCopied(t *testing.T) {
 		t.Fatal("History exposed internal slice storage")
 	}
 }
+
+func TestCanonicalNetworkHashesIgnoreInventoryOrdering(t *testing.T) {
+	rulesA := []NetworkPathRule{
+		{Priority: "100", From: "10.0.0.0/8", Table: "100"},
+		{Priority: "200", FirewallMark: "0x1", Table: "200"},
+	}
+	rulesB := []NetworkPathRule{rulesA[1], rulesA[0]}
+	if hashCanonicalNetworkRules(rulesA) != hashCanonicalNetworkRules(rulesB) {
+		t.Fatal("policy rule ordering caused a false structural change")
+	}
+	routesA := []NetworkPathRoute{
+		{Destination: "default", Device: "eth0", Table: "main"},
+		{Destination: "10.0.0.0/8", Device: "wg0", Table: "100"},
+	}
+	routesB := []NetworkPathRoute{routesA[1], routesA[0]}
+	if hashCanonicalNetworkRoutes(routesA) != hashCanonicalNetworkRoutes(routesB) {
+		t.Fatal("route ordering caused a false structural change")
+	}
+}
+
+func TestCompareLiveNetworkStateSeparatesTunnelHealthChanges(t *testing.T) {
+	base := &liveNetworkState{interfaces: "i", rules: "r", routes: "o", tunnels: "t", tunnelHealth: "healthy"}
+	changed := &liveNetworkState{interfaces: "i", rules: "r", routes: "o", tunnels: "t", tunnelHealth: "degraded"}
+	got := compareLiveNetworkState(base, changed)
+	if len(got) != 1 || got[0] != "Live tunnel carrier health changed" {
+		t.Fatalf("unexpected tunnel health change classification: %#v", got)
+	}
+}
