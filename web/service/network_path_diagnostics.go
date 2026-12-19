@@ -168,16 +168,61 @@ func networkValue(v any) string {
 	switch x:=v.(type) { case nil:return ""; case string:return x; case float64:return fmt.Sprintf("%.0f",x); default:return fmt.Sprint(x) }
 }
 var networkFirewallMarkPattern = regexp.MustCompile(`(?i)(?:--(?:set-xmark|set-mark|mark|tproxy-mark)|(?:meta|ct)\s+mark(?:\s+set)?)\s+((?:0x[0-9a-f]+|[0-9]+)(?:/(?:0x[0-9a-f]+|[0-9]+))?)`)
-var networkFirewallJSONMarkPattern = regexp.MustCompile(`(?i)"key"\s*:\s*"mark"[\s\S]{0,256}?"value"\s*:\s*(0x[0-9a-f]+|[0-9]+)`)
+
+func networkJSONMarkSelector(value any) bool {
+	switch item := value.(type) {
+	case map[string]any:
+		for key, child := range item {
+			if (key == "meta" || key == "ct") {
+				if fields, ok := child.(map[string]any); ok && networkValue(fields["key"]) == "mark" { return true }
+			}
+			if networkJSONMarkSelector(child) { return true }
+		}
+	case []any:
+		for _, child := range item { if networkJSONMarkSelector(child) { return true } }
+	}
+	return false
+}
+
+func networkJSONMarkScalar(value any) (string, bool) {
+	switch item := value.(type) {
+	case json.Number: return item.String(), true
+	case string: if item != "" { return item, true }
+	}
+	return "", false
+}
+
+func extractNetworkNFTMarks(raw string) []string {
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.UseNumber()
+	var root any
+	if decoder.Decode(&root) != nil { return nil }
+	values := []string{}
+	var walk func(any)
+	walk = func(value any) {
+		switch item := value.(type) {
+		case map[string]any:
+			if expression, ok := item["mangle"].(map[string]any); ok && networkJSONMarkSelector(expression["key"]) {
+				if mark, ok := networkJSONMarkScalar(expression["value"]); ok { values = append(values, mark) }
+			}
+			if expression, ok := item["match"].(map[string]any); ok && networkJSONMarkSelector(expression["left"]) {
+				if mark, ok := networkJSONMarkScalar(expression["right"]); ok { values = append(values, mark) }
+			}
+			for _, child := range item { walk(child) }
+		case []any:
+			for _, child := range item { walk(child) }
+		}
+	}
+	walk(root)
+	return values
+}
 
 func extractNetworkFirewallMarks(raw string) []string {
 	values := []string{}
-	for _, pattern := range []*regexp.Regexp{networkFirewallMarkPattern, networkFirewallJSONMarkPattern} {
-		matches := pattern.FindAllStringSubmatch(raw, -1)
-		for _, match := range matches {
-			if len(match) > 1 && match[1] != "" { values = append(values, strings.ToLower(match[1])) }
-		}
+	for _, match := range networkFirewallMarkPattern.FindAllStringSubmatch(raw, -1) {
+		if len(match) > 1 && match[1] != "" { values = append(values, strings.ToLower(match[1])) }
 	}
+	values = append(values, extractNetworkNFTMarks(raw)...)
 	return uniqueNetworkStrings(values)
 }
 
