@@ -1,0 +1,123 @@
+package service
+
+import (
+	"context"
+	"time"
+)
+
+type DependencyCheck struct {
+	Core       string `json:"core"`
+	Kind       string `json:"kind"`
+	Name       string `json:"name"`
+	Required   bool   `json:"required"`
+	Available  bool   `json:"available"`
+	Severity   string `json:"severity"`
+	Detail     string `json:"detail"`
+}
+
+type DependencyDiagnosticsSummary struct {
+	Checked    int `json:"checked"`
+	Available  int `json:"available"`
+	Missing    int `json:"missing"`
+	Optional   int `json:"optional"`
+}
+
+type DependencyDiagnosticsReport struct {
+	GeneratedAtUTC time.Time `json:"generatedAtUtc"`
+	Status         string `json:"status"`
+	Summary        DependencyDiagnosticsSummary `json:"summary"`
+	Checks         []DependencyCheck `json:"checks"`
+	Notes          []string `json:"notes"`
+}
+
+// DependencyDiagnosticsService inspects catalog-declared daemon and kernel
+// prerequisites. All probes are read-only; modprobe is invoked only with -nq
+// (dry-run) through moduleAvailable.
+type DependencyDiagnosticsService struct{}
+
+func (DependencyDiagnosticsService) Run(ctx context.Context) (*DependencyDiagnosticsReport, error) {
+	if err := ctx.Err(); err != nil { return nil, err }
+	now := time.Now().UTC()
+	states := (&CoreService{}).GetCoresStatus()
+	report := &DependencyDiagnosticsReport{
+		GeneratedAtUTC: now,
+		Status: "healthy",
+		Checks: make([]DependencyCheck, 0, len(states)*4),
+		Notes: []string{
+			"Checks use the built-in core catalog; only catalog-declared daemons and kernel modules are evaluated.",
+			"Optional modules are informational and do not mark a core as failed.",
+			"This inspection does not validate package versions, feature bundles, service-manager units, remote reachability or protocol handshakes.",
+		},
+	}
+	for _, state := range states {
+		if err := ctx.Err(); err != nil { return nil, err }
+		spec := coreSpecFor(state.Name)
+		if spec == nil || state.State == CoreNotInstalled { continue }
+		if spec.builtin {
+			report.Summary.Checked++
+			report.Summary.Available++
+			report.Checks = append(report.Checks, DependencyCheck{
+				Core: state.Name, Kind: "builtin", Name: "panel-integrated", Required: true,
+				Available: true, Severity: "ok", Detail: "This core is provided by the Stargate panel process.",
+			})
+			continue
+		}
+		for _, name := range spec.daemons {
+			if err := ctx.Err(); err != nil { return nil, err }
+			available := daemonInstalled(name)
+			check := DependencyCheck{Core:state.Name, Kind:"daemon", Name:name, Required:true, Available:available}
+			if available {
+				check.Severity = "ok"
+				check.Detail = "Daemon binary is available in PATH or the panel bundle."
+			} else {
+				check.Severity = "critical"
+				check.Detail = "Required daemon binary was not found in PATH or the panel bundle."
+			}
+			appendDependencyCheck(report, check)
+		}
+		for _, name := range spec.modules {
+			if err := ctx.Err(); err != nil { return nil, err }
+			available := moduleAvailable(name)
+			check := DependencyCheck{Core:state.Name, Kind:"kernel_module", Name:name, Required:true, Available:available}
+			if available {
+				check.Severity = "ok"
+				check.Detail = "Required kernel module is loaded, built in, or resolvable by modprobe dry-run."
+			} else {
+				check.Severity = "critical"
+				check.Detail = "Required kernel module is neither loaded, built in, nor resolvable by modprobe dry-run."
+			}
+			appendDependencyCheck(report, check)
+		}
+		for _, name := range spec.optModules {
+			if err := ctx.Err(); err != nil { return nil, err }
+			available := moduleAvailable(name)
+			check := DependencyCheck{Core:state.Name, Kind:"kernel_module", Name:name, Required:false, Available:available}
+			if available {
+				check.Severity = "ok"
+				check.Detail = "Optional kernel module is available."
+			} else {
+				check.Severity = "info"
+				check.Detail = "Optional kernel module is unavailable; this alone does not block core readiness."
+			}
+			appendDependencyCheck(report, check)
+		}
+	}
+	if report.Summary.Missing > 0 {
+		report.Status = "critical"
+	} else if report.Summary.Optional > 0 {
+		report.Status = "attention"
+	}
+	return report, nil
+}
+
+func appendDependencyCheck(report *DependencyDiagnosticsReport, check DependencyCheck) {
+	report.Summary.Checked++
+	report.Checks = append(report.Checks, check)
+	if check.Available {
+		report.Summary.Available++
+	} else if check.Required {
+		report.Summary.Missing++
+	} else {
+		report.Summary.Optional++
+	}
+}
