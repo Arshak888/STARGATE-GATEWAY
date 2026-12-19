@@ -180,7 +180,10 @@
         <div v-for="(item,index) in networkPathReport.firewall.markEvidence" :key="index" class="audit-muted" style="padding:6px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
           <strong>[[ item.kind ]] [[ item.value ]]</strong> · [[ item.backend ]] · [[ item.table || 'table unknown' ]]/[[ item.chain || 'chain unknown' ]] · rule # [[ item.ruleIndex ]]
           <span v-if="item.hook"> · hook [[ item.hook ]] (priority [[ item.hookPriority || 'unspecified' ]])</span>
-          <div v-if="item.hookBaseChain">Base chain: [[ item.hookBaseChain ]] · priority context: [[ item.hookPriorityOrder || 'unknown' ]]<span v-if="(item.hookPriorityPeers || []).length"> · same-priority peers: [[ item.hookPriorityPeers.join(', ') ]]</span></div>
+          <div v-if="item.hookBaseChain">Base chain: [[ item.hookBaseChain ]] · priority context: [[ item.hookPriorityOrder || 'unknown' ]]</div>
+          <div v-if="(item.hookEarlierChains || []).length">Earlier hook priorities: [[ item.hookEarlierChains.join(', ') ]]</div>
+          <div v-if="(item.hookLaterChains || []).length">Later hook priorities: [[ item.hookLaterChains.join(', ') ]]</div>
+          <div v-if="(item.hookPriorityPeers || []).length">Same-priority peers (relative order not established): [[ item.hookPriorityPeers.join(', ') ]]</div>
           <div>Assessment: [[ item.assessment ]] · order scope: [[ item.orderScope ]]</div>
           <div>Rule flow: [[ item.ruleReachability || "unknown" ]]<span v-if="item.blockedBy"> · blocked by [[ item.blockedBy ]]</span></div>
           <div>Reachability: [[ item.reachability || 'reachability-unknown' ]] · hooks: [[ (item.reachableHooks || []).join(', ') || 'none established' ]]</div>
