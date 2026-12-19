@@ -15,10 +15,19 @@ type NetworkPathCorrelation struct {
 
 func networkFirewallHasMark(firewall NetworkPathFirewall, policyMark string) bool {
 	target := normalizePolicyMark(policyMark)
-	for _, observed := range firewall.MarkValues {
+	for _, observed := range firewall.MarkAssignments {
 		if normalizePolicyMark(observed) == target { return true }
 	}
 	return false
+}
+
+func networkFirewallMarkMismatchDetail(priority, policyMark string, firewall NetworkPathFirewall) string {
+	for _, observed := range firewall.MarkMatches {
+		if normalizePolicyMark(observed) == normalizePolicyMark(policyMark) {
+			return fmt.Sprintf("Policy rule priority %s uses this fwmark and the firewall contains a matching mark condition, but no matching mark assignment was observed. Packet marks may be assigned by another backend, namespace, or mechanism not visible to this inspection.", priority)
+		}
+	}
+	return fmt.Sprintf("Policy rule priority %s uses this fwmark, but the inspected firewall did not expose a matching mark assignment. A mark may be assigned by another backend, namespace, or mechanism not visible to this inspection.", priority)
 }
 
 func correlateNetworkPath(rules []NetworkPathRule, routes []NetworkPathRoute, firewall NetworkPathFirewall, topology []NetworkTunnelNode) []NetworkPathCorrelation {
@@ -39,7 +48,7 @@ func correlateNetworkPath(rules []NetworkPathRule, routes []NetworkPathRoute, fi
 			out = append(out, NetworkPathCorrelation{Severity:"warning", Subject:"Policy table " + rule.Table, Detail:fmt.Sprintf("Policy rule priority %s references a table for which no route was returned. The table may be empty, hidden by permissions, or represented under another name.", rule.Priority)})
 		}
 		if rule.FirewallMark != "" && !networkFirewallHasMark(firewall, rule.FirewallMark) {
-			out = append(out, NetworkPathCorrelation{Severity:"warning", Subject:"Firewall mark " + rule.FirewallMark, Detail:fmt.Sprintf("Policy rule priority %s uses this fwmark, but the inspected firewall did not expose the same mark value. A mark may be assigned by another backend, namespace, or mechanism not visible to this inspection.", rule.Priority)})
+			out = append(out, NetworkPathCorrelation{Severity:"warning", Subject:"Firewall mark " + rule.FirewallMark, Detail:networkFirewallMarkMismatchDetail(rule.Priority, rule.FirewallMark, firewall)})
 		}
 	}
 	for _, node := range topology {
