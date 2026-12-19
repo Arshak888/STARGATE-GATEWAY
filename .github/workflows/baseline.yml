@@ -47,6 +47,11 @@ jobs:
           CGO_ENABLED: '1'
         run: go build -trimpath -o /tmp/stargate-gateway .
 
+      - name: Run inbound generator unit tests
+        env:
+          CGO_ENABLED: '1'
+        run: go test ./web/service -run '^TestInboundGenerator' -count=1
+
       - name: Run Go tests (diagnostic until inherited failures are classified)
         continue-on-error: true
         env:

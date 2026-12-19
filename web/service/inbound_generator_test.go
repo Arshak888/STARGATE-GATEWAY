@@ -72,3 +72,50 @@ func TestInboundGeneratorRejectsUnsafeInput(t *testing.T) {
 		}
 	}
 }
+
+
+func TestInboundGeneratorSupportedProfiles(t *testing.T) {
+	tests := []struct {
+		name, profile, network, security string
+		protocol model.Protocol
+	}{
+		{"reality vision", "vless-reality-vision", "tcp", "reality", model.VLESS},
+		{"reality xhttp", "vless-reality-xhttp", "xhttp", "reality", model.VLESS},
+		{"reality grpc", "vless-reality-grpc", "grpc", "reality", model.VLESS},
+		{"vless websocket tls", "vless-ws-tls", "ws", "tls", model.VLESS},
+		{"vmess websocket tls", "vmess-ws-tls", "ws", "tls", model.VMESS},
+		{"trojan tls", "trojan-tls", "tcp", "tls", model.Trojan},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req := InboundGeneratorRequest{
+				Profile: tc.profile, Port: 8443, Tag: "test-profile",
+				ServerName: "edge.example.com", Path: "/gateway",
+				CertificateFile: "/etc/ssl/certs/fullchain.pem",
+				KeyFile: "/etc/ssl/private/privkey.pem",
+			}
+			result, err := (&InboundGeneratorService{}).Generate(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Inbound.Protocol != tc.protocol {
+				t.Fatalf("protocol = %q, want %q", result.Inbound.Protocol, tc.protocol)
+			}
+			var settings map[string]any
+			if err := json.Unmarshal([]byte(result.Inbound.Settings), &settings); err != nil {
+				t.Fatal(err)
+			}
+			clients, ok := settings["clients"].([]any)
+			if !ok || len(clients) != 0 {
+				t.Fatalf("expected empty customer list, got %#v", settings["clients"])
+			}
+			var stream map[string]any
+			if err := json.Unmarshal([]byte(result.Inbound.StreamSettings), &stream); err != nil {
+				t.Fatal(err)
+			}
+			if stream["network"] != tc.network || stream["security"] != tc.security {
+				t.Fatalf("unexpected stream settings: %#v", stream)
+			}
+		})
+	}
+}
