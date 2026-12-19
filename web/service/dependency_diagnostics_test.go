@@ -22,3 +22,35 @@ func TestDependencyCatalogHasUniqueCoreNames(t *testing.T) {
 		seen[spec.name] = true
 	}
 }
+
+ 
+func TestDependencyFeaturesForSpec(t *testing.T) {
+	spec := &coreSpec{feats: []string{
+		featPppd, featPptpCtrl, featAccel, featStrongswan,
+		featKernelMods, featAmneziawg, featPppd,
+	}}
+	got := dependencyFeaturesForSpec(spec)
+	want := []string{featPppd, featAccel, featStrongswan, featAmneziawg}
+	if len(got) != len(want) {
+		t.Fatalf("features = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("features = %v, want %v", got, want)
+		}
+	}
+	if got := dependencyFeaturesForSpec(nil); got != nil {
+		t.Fatalf("nil spec features = %v, want nil", got)
+	}
+}
+
+func TestDependencyFeatureChecksAreRequired(t *testing.T) {
+	report := &DependencyDiagnosticsReport{}
+	appendDependencyCheck(report, DependencyCheck{
+		Core: "l2tp", Kind: "provisioning_feature", Name: featPppd,
+		Required: true, Available: false, Severity: "critical",
+	})
+	if report.Summary.Checked != 1 || report.Summary.Missing != 1 || report.Summary.Optional != 0 {
+		t.Fatalf("unexpected feature dependency summary: %+v", report.Summary)
+	}
+}
