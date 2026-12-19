@@ -39,11 +39,11 @@ func correlateNetworkFirewallMarkOrder(rules []NetworkPathRule, firewall Network
 		}
 		target := normalizePolicyMark(rule.FirewallMark)
 		for _, evidence := range firewall.MarkEvidence {
-			if evidence.Kind != "assignment" || normalizePolicyMark(evidence.Value) != target {
+			if evidence.Kind != "assignment" || evidence.Reachability == "blocked-in-chain" || evidence.RuleReachability == "blocked-by-unconditional-verdict" || normalizePolicyMark(evidence.Value) != target {
 				continue
 			}
 			subject := "Firewall mark " + rule.FirewallMark
-			detail := fmt.Sprintf("A matching mark assignment was observed in %s table %s, chain %s, rule %d. This is chain-local configuration evidence only; jump reachability, rule verdicts and packet traversal were not traced.", evidence.Backend, evidence.Table, evidence.Chain, evidence.RuleIndex)
+			detail := fmt.Sprintf("A matching mark assignment was observed in %s table %s, chain %s, rule %d. This is configuration evidence; chain reachability and unconditional verdicts are considered, but rule conditions and actual packet traversal are not proven.", evidence.Backend, evidence.Table, evidence.Chain, evidence.RuleIndex)
 			severity := "info"
 			switch evidence.Assessment {
 			case "prerouting-candidate":
