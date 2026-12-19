@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"net"
@@ -62,6 +63,10 @@ type ProtocolSuite struct {
 	DoQAdGuard853   QUICCheckResult `json:"doq_adguard_853"`
 	QUICCF443       QUICCheckResult `json:"quic_cf_443"`
 	DoHIP1111       DoHCheckResult  `json:"doh_ip_1111"`
+	DoHIP1111H2     DoHCheckResult  `json:"doh_ip_1111_h2,omitempty"`
+	DoHIP8888       DoHCheckResult  `json:"doh_ip_8888,omitempty"`
+	DoHIP9999       DoHCheckResult  `json:"doh_ip_9999,omitempty"`
+	DoHIPAdGuard    DoHCheckResult  `json:"doh_ip_adguard,omitempty"`
 	DoHDomainCF     DoHCheckResult  `json:"doh_domain_cf"`
 	DoHDomainGoogle DoHCheckResult  `json:"doh_domain_google"`
 	NTPGoogle       NTPCheckResult  `json:"ntp_google"`
@@ -130,7 +135,53 @@ func DoHProbe(ctx context.Context, pn *ProbeNet, ip, sni string, timeout time.Du
 	}
 }
 
+func DoHProbeWire(ctx context.Context, pn *ProbeNet, ip, sni string, allowHTTP2 bool, timeout time.Duration) DoHCheckResult {
+	wire := BuildDNSQuery("x.com", 1, 0x1234)
+	enc := base64.RawURLEncoding.EncodeToString(wire)
+	path := "/dns-query?dns=" + enc
+	var r HTTPFetchResult
+	if allowHTTP2 {
+		r = pn.FetchHTTPPinnedH2(ctx, ip, sni, path, 443, true, false, http.MethodGet, nil, map[string]string{"Accept": "application/dns-message"}, 4096, timeout)
+	} else {
+		r = pn.FetchHTTPPinned(ctx, ip, sni, path, 443, true, false, http.MethodGet, nil, map[string]string{"Accept": "application/dns-message"}, 4096, timeout)
+	}
+	ok := r.OK && r.HTTPCode == 200 && len(r.BodyPreview) >= 12
+	return DoHCheckResult{
+		OK:       ok,
+		HTTPCode: r.HTTPCode,
+		RTTMs:    r.ElapsedMs,
+		Err:      r.Err,
+	}
+}
+
 func ResolveDoHA(ctx context.Context, pn *ProbeNet, domain string) string {
+	wire := BuildDNSQuery(domain, 1, 0x2468)
+	enc := base64.RawURLEncoding.EncodeToString(wire)
+	candidates := []struct {
+		ip string
+		h2 bool
+	}{
+		{"1.1.1.1", true},
+		{"9.9.9.9", true},
+		{"8.8.8.8", false},
+		{"94.140.14.14", false},
+	}
+	for _, c := range candidates {
+		var r HTTPFetchResult
+		if c.h2 {
+			r = pn.FetchHTTPPinnedH2(ctx, c.ip, c.ip, "/dns-query?dns="+enc, 443, true, false, http.MethodGet, nil, map[string]string{"Accept": "application/dns-message"}, 4096, 2200*time.Millisecond)
+		} else {
+			r = pn.FetchHTTPPinned(ctx, c.ip, c.ip, "/dns-query?dns="+enc, 443, true, false, http.MethodGet, nil, map[string]string{"Accept": "application/dns-message"}, 4096, 2200*time.Millisecond)
+		}
+		if r.HTTPCode == 200 && len(r.BodyPreview) >= 12 {
+			parsed := ParseDNSReply(r.BodyPreview)
+			for _, ipStr := range parsed.IPs {
+				if p := net.ParseIP(ipStr); p != nil && p.To4() != nil {
+					return p.To4().String()
+				}
+			}
+		}
+	}
 	r := pn.FetchHTTPPinned(
 		ctx,
 		"1.1.1.1",
@@ -309,21 +360,9 @@ func RunProtocolChecks(ctx context.Context, pn *ProbeNet) ProtocolSuite {
 	go func() {
 		defer wg.Done()
 		suite.PortQuiz443 = ProbeTCPPort(ctx, pn, pqIP, 443, 2500*time.Millisecond)
-	}()
-	go func() {
-		defer wg.Done()
 		suite.PortQuiz853 = ProbeTCPPort(ctx, pn, pqIP, 853, 2500*time.Millisecond)
-	}()
-	go func() {
-		defer wg.Done()
 		suite.PortQuiz2083 = ProbeTCPPort(ctx, pn, pqIP, 2083, 2500*time.Millisecond)
-	}()
-	go func() {
-		defer wg.Done()
 		suite.PortQuiz8443 = ProbeTCPPort(ctx, pn, pqIP, 8443, 2500*time.Millisecond)
-	}()
-	go func() {
-		defer wg.Done()
 		suite.PortQuiz51820 = ProbeTCPPort(ctx, pn, pqIP, 51820, 2500*time.Millisecond)
 	}()
 	go func() {
@@ -345,6 +384,22 @@ func RunProtocolChecks(ctx context.Context, pn *ProbeNet) ProtocolSuite {
 	go func() {
 		defer wg.Done()
 		suite.DoHIP1111 = DoHProbe(ctx, pn, "1.1.1.1", "1.1.1.1", 4*time.Second)
+	}()
+	go func() {
+		defer wg.Done()
+		suite.DoHIP1111H2 = DoHProbeWire(ctx, pn, "1.1.1.1", "1.1.1.1", true, 4*time.Second)
+	}()
+	go func() {
+		defer wg.Done()
+		suite.DoHIP8888 = DoHProbeWire(ctx, pn, "8.8.8.8", "8.8.8.8", false, 4*time.Second)
+	}()
+	go func() {
+		defer wg.Done()
+		suite.DoHIP9999 = DoHProbeWire(ctx, pn, "9.9.9.9", "9.9.9.9", true, 4*time.Second)
+	}()
+	go func() {
+		defer wg.Done()
+		suite.DoHIPAdGuard = DoHProbeWire(ctx, pn, "94.140.14.14", "94.140.14.14", false, 4*time.Second)
 	}()
 	go func() {
 		defer wg.Done()
