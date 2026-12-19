@@ -37,7 +37,7 @@
         <h3 style="margin:0;flex:1">Live Network Intelligence</h3>
         <a-button icon="reload" :loading="liveNetworkRunning" :disabled="liveNetworkRunning" @click="loadLiveNetworkHistory">Refresh timeline</a-button>
       </div>
-      <p class="audit-muted">In-process, read-only snapshots every 60 seconds. Tracks interface, policy-rule, route and configured tunnel-topology changes. History is kept in memory only and resets when the panel process restarts.</p>
+      <p class="audit-muted">In-process, read-only snapshots every 60 seconds. Tracks interface, policy-rule, route and tunnel-topology changes, including local carrier state. Link-up is not proof of remote reachability or a successful tunnel handshake. History is kept in memory only and resets when the panel process restarts.</p>
       <a-alert v-if="liveNetworkError" type="error" show-icon :message="liveNetworkError" />
       <div v-if="liveNetworkHistory.length">
         <div class="audit-grid" style="margin-top:12px">
@@ -45,8 +45,19 @@
           <div class="audit-panel"><div class="audit-muted">Interfaces up</div><strong>[[ liveNetworkHistory[liveNetworkHistory.length-1].upInterfaces.length ]] / [[ liveNetworkHistory[liveNetworkHistory.length-1].interfaceCount ]]</strong></div>
           <div class="audit-panel"><div class="audit-muted">Routes / policy rules</div><strong>[[ liveNetworkHistory[liveNetworkHistory.length-1].routeCount ]] / [[ liveNetworkHistory[liveNetworkHistory.length-1].policyRuleCount ]]</strong></div>
           <div class="audit-panel"><div class="audit-muted">Configured tunnels</div><strong>[[ liveNetworkHistory[liveNetworkHistory.length-1].tunnelCount ]]</strong></div>
+          <div class="audit-panel"><div class="audit-muted">Tunnel health issues</div><strong>[[ liveNetworkHistory[liveNetworkHistory.length-1].tunnelIssueCount ]]</strong></div>
           <div class="audit-panel"><div class="audit-muted">Collection warnings</div><strong>[[ liveNetworkHistory[liveNetworkHistory.length-1].warningCount ]]</strong></div>
         </div>
+        <h4>Tunnel carrier health</h4>
+        <div v-if="liveNetworkHistory[liveNetworkHistory.length-1].tunnelHealth && liveNetworkHistory[liveNetworkHistory.length-1].tunnelHealth.length">
+          <div v-for="tunnel in liveNetworkHistory[liveNetworkHistory.length-1].tunnelHealth" :key="tunnel.tag" style="padding:8px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
+            <strong>[[ tunnel.tag ]]</strong>
+            <span class="audit-muted"> · [[ tunnel.kind ]] · [[ tunnel.interface || 'no local interface' ]]</span>
+            <a-tag :color="tunnel.status==='ready'?'green':(tunnel.status==='disabled'?'default':'orange')">[[ tunnel.status ]]</a-tag>
+            <div class="audit-muted">[[ tunnel.detail ]]</div>
+          </div>
+        </div>
+        <p v-else class="audit-muted">No configured tunnel nodes are available for local carrier inspection.</p>
         <h4>Recent network changes</h4>
         <div v-for="(sample,index) in liveNetworkHistory.slice().reverse().slice(0,8)" :key="sample.generatedAtUtc" style="padding:9px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
           <strong>[[ new Date(sample.generatedAtUtc).toLocaleString() ]] · [[ sample.status ]]</strong>
