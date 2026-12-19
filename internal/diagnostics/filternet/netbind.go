@@ -180,6 +180,41 @@ func (pn *ProbeNet) FetchHTTPPinned(
 	maxBytes int64,
 	timeout time.Duration,
 ) HTTPFetchResult {
+	return pn.fetchHTTPPinnedProto(ctx, pinnedIP, hostHeader, path, port, useTLS, insecureTLS, false, method, body, headers, maxBytes, timeout)
+}
+
+func (pn *ProbeNet) FetchHTTPPinnedH2(
+	ctx context.Context,
+	pinnedIP string,
+	hostHeader string,
+	path string,
+	port int,
+	useTLS bool,
+	insecureTLS bool,
+	method string,
+	body io.Reader,
+	headers map[string]string,
+	maxBytes int64,
+	timeout time.Duration,
+) HTTPFetchResult {
+	return pn.fetchHTTPPinnedProto(ctx, pinnedIP, hostHeader, path, port, useTLS, insecureTLS, true, method, body, headers, maxBytes, timeout)
+}
+
+func (pn *ProbeNet) fetchHTTPPinnedProto(
+	ctx context.Context,
+	pinnedIP string,
+	hostHeader string,
+	path string,
+	port int,
+	useTLS bool,
+	insecureTLS bool,
+	allowHTTP2 bool,
+	method string,
+	body io.Reader,
+	headers map[string]string,
+	maxBytes int64,
+	timeout time.Duration,
+) HTTPFetchResult {
 	res := HTTPFetchResult{}
 	if method == "" {
 		method = http.MethodGet
@@ -199,9 +234,17 @@ func (pn *ProbeNet) FetchHTTPPinned(
 	fctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	tlsCfg := &tls.Config{
+		ServerName:         hostHeader,
+		InsecureSkipVerify: insecureTLS,
+		MinVersion:         tls.VersionTLS12,
+	}
+	if allowHTTP2 {
+		tlsCfg.NextProtos = []string{"h2", "http/1.1"}
+	}
 	tr := &http.Transport{
-		DisableKeepAlives: true,
-		ForceAttemptHTTP2: false,
+		DisableKeepAlives: !allowHTTP2,
+		ForceAttemptHTTP2: allowHTTP2,
 		DialContext: func(dctx context.Context, network, addr string) (net.Conn, error) {
 			target := pinnedIP
 			if target == "" {
@@ -214,11 +257,7 @@ func (pn *ProbeNet) FetchHTTPPinned(
 			conn, _, err := pn.DialTCP(dctx, target, port, timeout, true)
 			return conn, err
 		},
-		TLSClientConfig: &tls.Config{
-			ServerName:         hostHeader,
-			InsecureSkipVerify: insecureTLS,
-			MinVersion:         tls.VersionTLS12,
-		},
+		TLSClientConfig: tlsCfg,
 	}
 	defer tr.CloseIdleConnections()
 
@@ -232,13 +271,14 @@ func (pn *ProbeNet) FetchHTTPPinned(
 
 	req, err := http.NewRequestWithContext(fctx, method, u, body)
 	if err != nil {
-		res.Err = err.Error()
 		res.Err = CompactNetErr(err)
 		return res
 	}
 	req.Host = hostHeader
-	req.Header.Set("User-Agent", "Mozilla/5.0 FilterNet/2.1")
-	req.Header.Set("Connection", "close")
+	req.Header.Set("User-Agent", "Mozilla/5.0 FilterNet/2.4")
+	if !allowHTTP2 {
+		req.Header.Set("Connection", "close")
+	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
@@ -247,7 +287,6 @@ func (pn *ProbeNet) FetchHTTPPinned(
 	resp, err := client.Do(req)
 	if err != nil {
 		res.ElapsedMs = round2(float64(time.Since(t0).Microseconds()) / 1000.0)
-		res.Err = err.Error()
 		res.Err = CompactNetErr(err)
 		return res
 	}
@@ -289,7 +328,6 @@ func (pn *ProbeNet) FetchHTTPPinned(
 	res.ElapsedMs = round2(elapsed * 1000.0)
 	res.Mbps = round2((float64(total) * 8.0) / (elapsed * 1_000_000.0))
 	if readErr != nil {
-		res.Err = readErr.Error()
 		res.Err = CompactNetErr(readErr)
 	} else {
 		res.OK = true
