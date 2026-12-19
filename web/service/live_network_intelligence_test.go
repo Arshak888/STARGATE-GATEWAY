@@ -49,12 +49,12 @@ func TestCompareLiveNetworkState(t *testing.T) {
 
 func TestLiveNetworkHistoryIsBoundedAndCopied(t *testing.T) {
 	s := &LiveNetworkIntelligenceService{}
-	for i := 0; i < liveNetworkHistoryLimit+3; i++ {
+	for i := 0; i < LiveNetworkHistoryLimit+3; i++ {
 		s.history = appendLiveNetworkHistory(s.history, LiveNetworkSnapshot{Changes: []string{"sample"}})
 	}
 	history := s.History()
-	if len(history) != liveNetworkHistoryLimit {
-		t.Fatalf("history length = %d, want %d", len(history), liveNetworkHistoryLimit)
+	if len(history) != LiveNetworkHistoryLimit {
+		t.Fatalf("history length = %d, want %d", len(history), LiveNetworkHistoryLimit)
 	}
 	history[0].Changes[0] = "mutated"
 	if s.history[0].Changes[0] == "mutated" {
