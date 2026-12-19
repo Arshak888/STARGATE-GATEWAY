@@ -9,8 +9,20 @@ import (
 	"strings"
 )
 
+// NetworkFirewallHookContextEvidence preserves one originating base-chain context.
+type NetworkFirewallHookContextEvidence struct {
+	BaseChain string `json:"baseChain"`
+	Hook string `json:"hook"`
+	Priority string `json:"priority,omitempty"`
+	ChainType string `json:"chainType,omitempty"`
+	PriorityOrder string `json:"priorityOrder"`
+	Peers []string `json:"peers,omitempty"`
+	Earlier []string `json:"earlier,omitempty"`
+	Later []string `json:"later,omitempty"`
+}
+
 // NetworkFirewallMarkEvidence records mark configuration and conservative
-// reachability from a base hook. Reachability is structural, not packet proof.
+// reachability from base hooks. Reachability is structural, not packet proof.
 type NetworkFirewallMarkEvidence struct {
 	Kind string `json:"kind"`
 	Value string `json:"value"`
@@ -32,6 +44,7 @@ type NetworkFirewallMarkEvidence struct {
 	HookEarlierChains []string `json:"hookEarlierChains,omitempty"`
 	HookLaterChains []string `json:"hookLaterChains,omitempty"`
 	HookBaseChainType string `json:"hookBaseChainType,omitempty"`
+	HookContexts []NetworkFirewallHookContextEvidence `json:"hookContexts,omitempty"`
 }
 
 type networkFirewallChainInfo struct { hook, priority, chainType string }
