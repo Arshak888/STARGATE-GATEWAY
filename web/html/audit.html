@@ -174,6 +174,16 @@
         <div class="audit-panel"><strong>Assignments</strong><div class="audit-muted">[[ (networkPathReport.firewall.markAssignments || []).join(', ') || 'None detected' ]]</div></div>
         <div class="audit-panel"><strong>Match conditions</strong><div class="audit-muted">[[ (networkPathReport.firewall.markMatches || []).join(', ') || 'None detected' ]]</div></div>
       </div>
+      <h4>Mark rule position and hook context</h4>
+      <p class="audit-muted">Rule indexes are local to each firewall chain. PREROUTING entries are classified as pre-route candidates; OUTPUT entries are shown separately because local-output marking does not by itself prove a route lookup was repeated. This inventory does not trace jumps, verdicts, packet matches, or cross-chain execution order.</p>
+      <div v-if="(networkPathReport.firewall.markEvidence || []).length">
+        <div v-for="(item,index) in networkPathReport.firewall.markEvidence" :key="index" class="audit-muted" style="padding:6px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
+          <strong>[[ item.kind ]] [[ item.value ]]</strong> · [[ item.backend ]] · [[ item.table || 'table unknown' ]]/[[ item.chain || 'chain unknown' ]] · rule # [[ item.ruleIndex ]]
+          <span v-if="item.hook"> · hook [[ item.hook ]] (priority [[ item.hookPriority || 'unspecified' ]])</span>
+          <div>Assessment: [[ item.assessment ]] · order scope: [[ item.orderScope ]]</div>
+        </div>
+      </div>
+      <div v-else class="audit-muted">No mark assignment or match provenance was available.</div>
       <h4>Policy routing rules</h4>
       <div v-for="(item,index) in networkPathReport.policyRules" :key="index" class="audit-muted">Priority [[ item.priority ]] · [[ item.action || 'lookup' ]] · from [[ item.from || 'any' ]] · to [[ item.to || 'any' ]] · mark [[ item.firewallMark || '—' ]] · table [[ item.table || '—' ]]</div>
       <h4>Routing tables</h4>
