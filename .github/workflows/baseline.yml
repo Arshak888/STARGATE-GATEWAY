@@ -67,6 +67,11 @@ jobs:
           CGO_ENABLED: '1'
         run: go test ./web/service -run '^(TestInspectInboundTLS|TestInboundTransport)' -count=1
 
+      - name: Run read-only runtime diagnostics unit tests
+        env:
+          CGO_ENABLED: '1'
+        run: go test ./web/service -run '^TestDiagnoseCoreRuntimeStates$' -count=1
+
       - name: Run service health inspector unit tests
         env:
           CGO_ENABLED: '1'
