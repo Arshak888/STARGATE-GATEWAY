@@ -55,8 +55,10 @@ func correlateNetworkFirewallMarkOrder(rules []NetworkPathRule, firewall Network
 			switch evidence.Assessment {
 			case "prerouting-candidate":
 				detail += " Its PREROUTING hook makes it a candidate for execution before the route lookup for forwarded traffic, subject to chain reachability and rule conditions."
+			case "local-output-reroute-candidate":
+				detail += " It is reachable through an nftables route-type OUTPUT base chain; this is a candidate for a new route lookup if the packet is subsequently accepted and a relevant routing field changed. Actual rerouting is not proven."
 			case "local-output-candidate":
-				detail += " It is in OUTPUT; this alone does not establish that the local route was recalculated after the mark assignment."
+				detail += " It is in OUTPUT, but the inspected base-chain type does not establish nftables route-chain rerouting."
 				severity = "warning"
 			default:
 				detail += " Hook ordering relative to route lookup could not be established from the available metadata."
