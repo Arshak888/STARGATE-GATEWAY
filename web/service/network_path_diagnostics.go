@@ -239,7 +239,7 @@ func extractNetworkFirewallMarks(raw string) []string {
 
 func summarizeNetworkFirewall(raw, backend string) NetworkPathFirewall {
 	assignments, matches := extractNetworkFirewallMarkEvidence(raw, backend)
-	f:=NetworkPathFirewall{Backend:backend, MarkAssignments:assignments, MarkMatches:matches, MarkValues:uniqueNetworkStrings(append(append([]string{}, assignments...), matches...))}
+	f:=NetworkPathFirewall{Backend:backend, MarkAssignments:assignments, MarkMatches:matches, MarkEvidence:extractNetworkFirewallMarkProvenance(raw, backend), MarkValues:uniqueNetworkStrings(append(append([]string{}, assignments...), matches...))}
 	lower:=strings.ToLower(raw)
 	if strings.Contains(lower,"tproxy") { f.TProxyRules=strings.Count(lower,"tproxy") }
 	for _,token:=range []string{"dnat","snat","masquerade","redirect"} { f.NATRules+=strings.Count(lower,token) }
