@@ -373,3 +373,37 @@ func TestNFTOutputFilterChainIsNotRerouteCandidate(t *testing.T) {
 		t.Fatalf("filter OUTPUT chain should retain a route-recalculation warning: %#v",corr)
 	}
 }
+
+
+func TestNFTSharedMarkChainPreservesMultipleHookContexts(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre","type":"filter","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"out","type":"route","hook":"output","prio":-100}},
+		{"chain":{"family":"inet","table":"mangle","name":"shared_marks"}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"jump":{"target":"shared_marks"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"out","expr":[{"jump":{"target":"shared_marks"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"shared_marks","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":79}}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 {
+		t.Fatalf("got %d mark records, want 1: %#v", len(got), got)
+	}
+	e := got[0]
+	if len(e.HookContexts) != 2 || e.Hook != "multiple" || e.Assessment != "multi-hook-candidate" {
+		t.Fatalf("shared chain did not preserve both hook contexts: %#v", e)
+	}
+	if e.HookContexts[0].BaseChain == e.HookContexts[1].BaseChain {
+		t.Fatalf("expected distinct originating base chains: %#v", e.HookContexts)
+	}
+	hooks := map[string]bool{}
+	for _, ctx := range e.HookContexts {
+		hooks[ctx.Hook] = true
+	}
+	if !hooks["prerouting"] || !hooks["output"] {
+		t.Fatalf("expected PREROUTING and OUTPUT contexts: %#v", e.HookContexts)
+	}
+	corr := correlateNetworkFirewallMarkOrder([]NetworkPathRule{{Priority:"100", FirewallMark:"79"}}, NetworkPathFirewall{MarkEvidence:got})
+	if len(corr) != 1 || corr[0].Severity != "warning" || !strings.Contains(corr[0].Detail, "multiple hook contexts") {
+		t.Fatalf("multi-hook correlation did not remain conservative: %#v", corr)
+	}
+}
