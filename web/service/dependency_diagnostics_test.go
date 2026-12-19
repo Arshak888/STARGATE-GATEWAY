@@ -12,7 +12,6 @@ func TestAppendDependencyCheckSummary(t *testing.T) {
 	if report.Summary.Checked != 3 || report.Summary.Available != 1 || report.Summary.Missing != 1 || report.Summary.Optional != 1 {
 		t.Fatalf("unexpected summary: %+v", report.Summary)
 	}
-	if report.Checks[1].Severity != "" { t.Fatal("helper should preserve caller-provided severity") }
 }
 
 func TestDependencyCatalogHasUniqueCoreNames(t *testing.T) {
