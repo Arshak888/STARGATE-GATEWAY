@@ -92,6 +92,17 @@ func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 	known := map[string]bool{}
 	blockedAt := map[string]int{}
 	blockedBy := map[string]string{}
+	chainTerminal := map[string]string{}
+	preTable := ""
+	for _, preLine := range strings.Split(raw, "\n") {
+		preLine = strings.TrimSpace(preLine)
+		if strings.HasPrefix(preLine, "*") { preTable = strings.TrimPrefix(preLine, "*"); continue }
+		if !strings.HasPrefix(preLine, "-A ") { continue }
+		preFields := strings.Fields(preLine)
+		if len(preFields) < 3 { continue }
+		preKey := preTable + "/" + preFields[1]
+		if chainTerminal[preKey] == "" { chainTerminal[preKey] = unconditionalIPTablesVerdict(preLine) }
+	}
 	type pending struct { evidence NetworkFirewallMarkEvidence; chainKey string }
 	var pendingEvidence []pending
 	for _, line := range strings.Split(raw, "\n") {
@@ -111,7 +122,16 @@ func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		indices[key]++
 		if blockedAt[key] == 0 {
 			for _, match := range networkFirewallJumpPattern.FindAllStringSubmatch(line,-1) {
-				if len(match)>1 && match[1]!="" { target:=strings.ToUpper(match[1]); if target!="ACCEPT" && target!="DROP" && target!="REJECT" && target!="RETURN" { edges=append(edges,networkFirewallMarkEdge{from:key,to:table+"/"+match[1]}) } }
+				if len(match)>1 && match[1]!="" {
+					target:=strings.ToUpper(match[1])
+					if target!="ACCEPT" && target!="DROP" && target!="REJECT" && target!="RETURN" {
+						edges=append(edges,networkFirewallMarkEdge{from:key,to:table+"/"+match[1]})
+						if !strings.Contains(line," -g ") {
+							verdict:=chainTerminal[table+"/"+match[1]]
+							if verdict=="ACCEPT" || verdict=="DROP" || verdict=="REJECT" { blockedAt[key]=indices[key]; blockedBy[key]="JUMP "+match[1]+" -> "+verdict }
+						}
+					}
+				}
 			}
 		}
 		orderScope, assessment := classifyFirewallMarkEvidence("iptables",table,chain,"","")
@@ -167,6 +187,17 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 	indices:=map[string]int{}
 	blockedAt:=map[string]int{}
 	blockedBy:=map[string]string{}
+	chainTerminal:=map[string]string{}
+	for _,entry:=range entries {
+		obj,_:=entry.(map[string]any)
+		rule,_:=obj["rule"].(map[string]any)
+		if rule==nil { continue }
+		key:=networkValue(rule["family"])+"/"+networkValue(rule["table"])+"/"+networkValue(rule["chain"])
+		if chainTerminal[key]=="" {
+			exprs,_:=rule["expr"].([]any)
+			chainTerminal[key]=unconditionalNFTVerdict(exprs)
+		}
+	}
 	for _,entry:=range entries {
 		obj,_:=entry.(map[string]any); chain,_:=obj["chain"].(map[string]any)
 		if chain==nil { continue }
@@ -189,7 +220,13 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 			if blockedAt[key]==0 {
 				for _,verb:=range []string{"jump","goto"} {
 					if target,ok:=item[verb].(map[string]any); ok {
-						if name:=networkValue(target["target"]); name!="" { edges=append(edges,networkFirewallMarkEdge{from:key,to:family+"/"+table+"/"+name}) }
+						if name:=networkValue(target["target"]); name!="" {
+							edges=append(edges,networkFirewallMarkEdge{from:key,to:family+"/"+table+"/"+name})
+							if verb=="jump" {
+								verdict:=chainTerminal[family+"/"+table+"/"+name]
+								if verdict=="ACCEPT" || verdict=="DROP" || verdict=="REJECT" { blockedAt[key]=indices[key]; blockedBy[key]="JUMP "+name+" -> "+verdict }
+							}
+						}
 					}
 				}
 			}
