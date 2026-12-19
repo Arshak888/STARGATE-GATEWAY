@@ -109,7 +109,7 @@ func (s *LiveNetworkIntelligenceService) History() []LiveNetworkSnapshot {
 func appendLiveNetworkHistory(history []LiveNetworkSnapshot, snapshot LiveNetworkSnapshot) []LiveNetworkSnapshot {
 	history = append(history, snapshot)
 	if len(history) > LiveNetworkHistoryLimit {
-		history = append([]LiveNetworkSnapshot(nil), history[len(history)-liveNetworkHistoryLimit:]...)
+		history = append([]LiveNetworkSnapshot(nil), history[len(history)-LiveNetworkHistoryLimit:]...)
 	}
 	return history
 }
