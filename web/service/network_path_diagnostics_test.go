@@ -70,3 +70,23 @@ func TestSummarizeNetworkFirewallExtractsMarks(t *testing.T) {
 		t.Fatalf("unrelated JSON fields were incorrectly treated as marks: %#v", unrelated.MarkValues)
 	}
 }
+
+func TestSummarizeNetworkFirewallSeparatesMarkAssignmentsAndMatches(t *testing.T) {
+	iptables := "*mangle\n-A PREROUTING -m mark --mark 0x2/0xff -j ACCEPT\n-A OUTPUT -j MARK --set-xmark 0x1/0xff\nCOMMIT\n"
+	got := summarizeNetworkFirewall(iptables, "iptables")
+	if len(got.MarkAssignments) != 1 || got.MarkAssignments[0] != "0x1/0xff" {
+		t.Fatalf("unexpected iptables assignments: %#v", got.MarkAssignments)
+	}
+	if len(got.MarkMatches) != 1 || got.MarkMatches[0] != "0x2/0xff" {
+		t.Fatalf("unexpected iptables match conditions: %#v", got.MarkMatches)
+	}
+
+	nftJSON := `{"nftables":[{"rule":{"expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":1}},{"match":{"op":"==","left":{"ct":{"key":"mark"}},"right":66}}]}}]}`
+	nft := summarizeNetworkFirewall(nftJSON, "nftables")
+	if len(nft.MarkAssignments) != 1 || nft.MarkAssignments[0] != "1" {
+		t.Fatalf("unexpected nftables assignments: %#v", nft.MarkAssignments)
+	}
+	if len(nft.MarkMatches) != 1 || nft.MarkMatches[0] != "66" {
+		t.Fatalf("unexpected nftables match conditions: %#v", nft.MarkMatches)
+	}
+}
