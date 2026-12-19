@@ -57,4 +57,10 @@ func TestSummarizeNetworkFirewallExtractsMarks(t *testing.T) {
 	if networkFirewallHasMark(got, "0x2/0xff") {
 		t.Fatalf("unrelated firewall mark incorrectly matched: %#v", got.MarkValues)
 	}
+
+	nftJSON := `{"mangle":{"key":{"meta":{"key":"mark"}},"value":1}}`
+	nft := summarizeNetworkFirewall(nftJSON, "nftables")
+	if !networkFirewallHasMark(nft, "0x1") {
+		t.Fatalf("nftables JSON mark was not extracted: %#v", nft.MarkValues)
+	}
 }
