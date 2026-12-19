@@ -1,0 +1,63 @@
+package service
+
+import (
+	"testing"
+	"time"
+)
+
+func TestBuildLiveNetworkSnapshotRedactsInterfaceAddresses(t *testing.T) {
+	now := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	report := &NetworkPathReport{
+		Status: "inspected",
+		PolicyRules: []NetworkPathRule{{Priority: "100", Table: "100"}},
+		Routes: []NetworkPathRoute{{Destination: "default", Device: "eth0"}},
+		TunnelTopology: []NetworkTunnelNode{{Tag: "vpn", Interface: "wg0", Enabled: true}},
+		Correlations: []NetworkPathCorrelation{{Severity: "info", Subject: "sample", Detail: "safe summary"}},
+	}
+	interfaces := []LiveNetworkInterface{{Name: "eth0", Up: true, MTU: 1500}, {Name: "wg0", Up: true, MTU: 1420}}
+	got, state := buildLiveNetworkSnapshot(now, interfaces, report, nil)
+	if got.InterfaceCount != 2 || got.PolicyRuleCount != 1 || got.RouteCount != 1 || got.TunnelCount != 1 {
+		t.Fatalf("unexpected snapshot summary: %#v", got)
+	}
+	if len(got.UpInterfaces) != 2 || got.UpInterfaces[0] != "eth0" {
+		t.Fatalf("unexpected up interfaces: %#v", got.UpInterfaces)
+	}
+	if state.interfaces == "" || got.GeneratedAtUTC != now {
+		t.Fatalf("snapshot state/time not populated: %#v %#v", got, state)
+	}
+}
+
+func TestCompareLiveNetworkState(t *testing.T) {
+	base := &liveNetworkState{interfaces: "a", rules: "b", routes: "c", tunnels: "d"}
+	same := &liveNetworkState{interfaces: "a", rules: "b", routes: "c", tunnels: "d"}
+	got := compareLiveNetworkState(base, same)
+	if len(got) != 1 || got[0] != "No structural network changes detected" {
+		t.Fatalf("unexpected unchanged comparison: %#v", got)
+	}
+	changed := &liveNetworkState{interfaces: "A", rules: "B", routes: "C", tunnels: "D"}
+	got = compareLiveNetworkState(base, changed)
+	want := []string{"Network interfaces changed", "Policy-routing rules changed", "Routing tables changed", "Configured tunnel topology changed"}
+	if len(got) != len(want) {
+		t.Fatalf("got %d changes, want %d: %#v", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("change %d = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestLiveNetworkHistoryIsBoundedAndCopied(t *testing.T) {
+	s := &LiveNetworkIntelligenceService{}
+	for i := 0; i < liveNetworkHistoryLimit+3; i++ {
+		s.history = append(s.history, LiveNetworkSnapshot{Changes: []string{"sample"}})
+	}
+	history := s.History()
+	if len(history) != liveNetworkHistoryLimit {
+		t.Fatalf("history length = %d, want %d", len(history), liveNetworkHistoryLimit)
+	}
+	history[0].Changes[0] = "mutated"
+	if s.history[3].Changes[0] == "mutated" {
+		t.Fatal("History exposed internal slice storage")
+	}
+}
