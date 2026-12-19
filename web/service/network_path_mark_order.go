@@ -34,6 +34,7 @@ func unconditionalIPTablesVerdict(line string) string {
 	if len(fields) != 4 || fields[0] != "-A" || (fields[2] != "-j" && fields[2] != "-g") { return "" }
 	target := strings.ToUpper(fields[3])
 	switch target { case "ACCEPT", "DROP", "REJECT", "RETURN": return target }
+	if fields[2] == "-g" { return "GOTO" }
 	return ""
 }
 
@@ -43,6 +44,7 @@ func unconditionalNFTVerdict(exprs []any) string {
 	for _, verdict := range []string{"accept", "drop", "reject", "return"} {
 		if _, ok := item[verdict]; ok { return strings.ToUpper(verdict) }
 	}
+	if _, ok := item["goto"]; ok { return "GOTO" }
 	return ""
 }
 
@@ -168,9 +170,11 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		exprs,_:=rule["expr"].([]any)
 		for _,expression:=range exprs {
 			item,_:=expression.(map[string]any)
-			for _,verb:=range []string{"jump","goto"} {
-				if target,ok:=item[verb].(map[string]any); ok {
-					if name:=networkValue(target["target"]); name!="" { edges=append(edges,networkFirewallMarkEdge{from:key,to:family+"/"+table+"/"+name}) }
+			if blockedAt[key]==0 {
+				for _,verb:=range []string{"jump","goto"} {
+					if target,ok:=item[verb].(map[string]any); ok {
+						if name:=networkValue(target["target"]); name!="" { edges=append(edges,networkFirewallMarkEdge{from:key,to:family+"/"+table+"/"+name}) }
+					}
 				}
 			}
 			if mangle,ok:=item["mangle"].(map[string]any); ok && networkJSONMarkSelector(mangle["key"]) {
