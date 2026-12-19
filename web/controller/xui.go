@@ -131,7 +131,11 @@ func (a *XUIController) diagnostics(c *gin.Context) {
 	html(c, "diagnostics.html", "Network diagnostics", nil)
 }
 
-func (a *XUIController) audit(c *gin.Context) {\n\thtml(c, "audit.html", "VPS audit", nil)\n}\n\nfunc (a *XUIController) generator(c *gin.Context) {
+func (a *XUIController) audit(c *gin.Context) {
+	html(c, "audit.html", "VPS audit", nil)
+}
+
+func (a *XUIController) generator(c *gin.Context) {
 	html(c, "generator.html", "Inbound generator", nil)
 }
 
