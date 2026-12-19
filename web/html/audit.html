@@ -1,0 +1,99 @@
+{{ template "page/head_start" . }}
+{{ template "page/head_end" . }}
+{{ template "page/body_start" . }}
+{{ template "page/shell_start" . }}
+<style>
+  .audit-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+  .audit-panel { border:1px solid var(--border,rgba(128,128,128,.22)); border-radius:10px; padding:16px; min-width:0; }
+  .audit-muted { opacity:.68; line-height:1.6; }
+  .audit-list { margin:8px 0 0; padding-inline-start:22px; line-height:1.8; overflow-wrap:anywhere; }
+  .audit-actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  @media(max-width:640px){ .audit-actions .ant-btn { flex:1 1 100%; } }
+</style>
+<a-row :gutter="[12,12]">
+  <a-col :span="24">
+    <a-alert type="info" show-icon message="Read-only VPS audit"
+      description="Inspects local host and network state from inside Stargate Gateway. It does not execute shell commands, contact external hosts, expose interface IP addresses, or change firewall, routing, sysctl, services or files." />
+  </a-col>
+  <a-col :span="24">
+    <div class="audit-panel">
+      <h3>VPS audit</h3>
+      <p class="audit-muted">Collects hostname and platform metadata, active network interfaces, configured DNS resolvers, default IPv4 route, selected kernel network flags and listening TCP/UDP ports. Linux-only details are marked unavailable on other operating systems.</p>
+      <div class="audit-actions">
+        <a-button type="primary" icon="safety" :loading="running" :disabled="running" @click="runAudit">Run read-only audit</a-button>
+        <a-button v-if="report" icon="delete" @click="clearReport">Clear result</a-button>
+      </div>
+    </div>
+  </a-col>
+  <a-col :span="24" v-if="error"><a-alert type="error" show-icon :message="error" /></a-col>
+  <a-col :span="24" v-if="report">
+    <div class="audit-grid">
+      <div class="audit-panel"><div class="audit-muted">Hostname</div><strong>[[ report.hostname ]]</strong></div>
+      <div class="audit-panel"><div class="audit-muted">Platform</div><strong>[[ report.os ]] / [[ report.architecture ]]</strong></div>
+      <div class="audit-panel"><div class="audit-muted">Default IPv4 route</div><strong>[[ report.defaultRouteDetected ? 'Detected' : 'Not detected' ]]</strong></div>
+      <div class="audit-panel"><div class="audit-muted">IPv4 forwarding</div><strong>[[ report.ipv4Forwarding ]]</strong></div>
+      <div class="audit-panel"><div class="audit-muted">TCP SYN cookies</div><strong>[[ report.tcpSyncookies ]]</strong></div>
+    </div>
+    <div class="audit-grid" style="margin-top:12px">
+      <div class="audit-panel">
+        <h3>Network interfaces</h3>
+        <ul class="audit-list"><li v-for="item in report.interfaces" :key="item.name">[[ item.name ]] — [[ item.up ? 'UP' : 'DOWN' ]] — MTU [[ item.mtu ]]</li><li v-if="!report.interfaces.length">No non-loopback interfaces found.</li></ul>
+      </div>
+      <div class="audit-panel">
+        <h3>DNS resolvers</h3>
+        <ul class="audit-list"><li v-for="item in report.dns" :key="item">[[ item ]]</li><li v-if="!report.dns.length">No resolver detected.</li></ul>
+      </div>
+      <div class="audit-panel">
+        <h3>Listening TCP ports</h3>
+        <p class="audit-muted">Port numbers only; local bind addresses and process identities are not disclosed.</p>
+        <p>[[ (report.listeningTcpPorts || []).join(', ') || 'None detected / unavailable' ]]</p>
+      </div>
+      <div class="audit-panel">
+        <h3>Listening UDP ports</h3>
+        <p class="audit-muted">Port numbers only; local bind addresses and process identities are not disclosed.</p>
+        <p>[[ (report.listeningUdpPorts || []).join(', ') || 'None detected / unavailable' ]]</p>
+      </div>
+    </div>
+    <div class="audit-panel" style="margin-top:12px">
+      <h3>Findings and recommendations</h3>
+      <div v-for="finding in report.findings" :key="finding.code" style="padding:10px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
+        <strong>[[ finding.severity.toUpperCase() ]] — [[ finding.title ]]</strong>
+        <div class="audit-muted">[[ finding.detail ]]</div>
+        <div>Recommendation: [[ finding.recommendation ]]</div>
+      </div>
+      <p v-if="!report.findings.length" class="audit-muted">No findings were raised by the current read-only checks. This is not a complete security certification.</p>
+    </div>
+    <div class="audit-panel" style="margin-top:12px" v-if="report.warnings && report.warnings.length">
+      <h3>Collection warnings</h3>
+      <ul class="audit-list"><li v-for="warning in report.warnings">[[ warning ]]</li></ul>
+    </div>
+    <div class="audit-panel" style="margin-top:12px">
+      <h3>Raw audit data</h3>
+      <pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto">[[ JSON.stringify(report,null,2) ]]</pre>
+    </div>
+  </a-col>
+</a-row>
+{{ template "page/shell_end" . }}
+{{ template "page/body_scripts" . }}
+<script>
+  new Vue({
+    el:'#app',
+    data:{pageTitle:'VPS audit',pageClass:'audit-page',running:false,report:null,error:''},
+    methods:{
+      async runAudit(){
+        this.running=true; this.error=''; this.report=null;
+        try{
+          const response=await axios.post(basePath+'panel/api/diagnostics/audit',{},{timeout:15000});
+          const payload=response.data||{};
+          if(payload.success===false) throw new Error(payload.msg||'VPS audit failed');
+          this.report=payload.obj||payload.data||payload;
+          this.$message.success('Read-only VPS audit completed');
+        }catch(err){
+          this.error=(err.response&&err.response.data&&err.response.data.msg)||err.message||'VPS audit failed';
+        }finally{this.running=false;}
+      },
+      clearReport(){this.report=null;this.error='';}
+    }
+  });
+</script>
+{{ template "page/body_end" . }}
