@@ -1,0 +1,128 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+type NetworkPathRule struct {
+	Priority string `json:"priority"`
+	From string `json:"from,omitempty"`
+	To string `json:"to,omitempty"`
+	FirewallMark string `json:"firewallMark,omitempty"`
+	Table string `json:"table,omitempty"`
+	Action string `json:"action,omitempty"`
+}
+type NetworkPathRoute struct {
+	Destination string `json:"destination"`
+	Device string `json:"device,omitempty"`
+	Gateway string `json:"gateway,omitempty"`
+	Table string `json:"table,omitempty"`
+	RouteType string `json:"type,omitempty"`
+}
+type NetworkPathFirewall struct {
+	Backend string `json:"backend"`
+	TProxyRules int `json:"tproxyRules"`
+	NATRules int `json:"natRules"`
+	MarkRules int `json:"markRules"`
+	Chains int `json:"chains"`
+}
+type NetworkPathReport struct {
+	GeneratedAtUTC time.Time `json:"generatedAtUtc"`
+	Status string `json:"status"`
+	PolicyRules []NetworkPathRule `json:"policyRules"`
+	Routes []NetworkPathRoute `json:"routes"`
+	Firewall NetworkPathFirewall `json:"firewall"`
+	Findings []string `json:"findings"`
+	Warnings []string `json:"warnings"`
+}
+
+// NetworkPathDiagnosticsService infers configured packet paths from bounded,
+// read-only iproute2 and firewall inspection. It never changes host state.
+type NetworkPathDiagnosticsService struct{}
+
+func (NetworkPathDiagnosticsService) Run(ctx context.Context) (*NetworkPathReport, error) {
+	if err := ctx.Err(); err != nil { return nil, err }
+	r := &NetworkPathReport{GeneratedAtUTC: time.Now().UTC(), Status:"partial", PolicyRules:[]NetworkPathRule{}, Routes:[]NetworkPathRoute{}, Findings:[]string{}, Warnings:[]string{}}
+	ruleJSON, err := readNetworkCommand(ctx, "ip", "-j", "rule", "show")
+	if err == nil {
+		r.PolicyRules, err = parseNetworkPolicyRules(ruleJSON)
+	}
+	if err != nil { r.Warnings = append(r.Warnings, "Policy-routing rules could not be inspected (iproute2 unavailable or insufficient permissions).") }
+	if err := ctx.Err(); err != nil { return nil, err }
+	routeJSON, routeErr := readNetworkCommand(ctx, "ip", "-j", "route", "show", "table", "all")
+	if routeErr == nil {
+		r.Routes, routeErr = parseNetworkRoutes(routeJSON)
+	}
+	if routeErr != nil { r.Warnings = append(r.Warnings, "Routing tables could not be inspected (iproute2 unavailable or insufficient permissions).") }
+	if err := ctx.Err(); err != nil { return nil, err }
+	nft, nftErr := readNetworkCommand(ctx, "nft", "-j", "list", "ruleset")
+	if nftErr == nil {
+		r.Firewall = summarizeNetworkFirewall(nft, "nftables")
+	} else {
+		legacy, legacyErr := readNetworkCommand(ctx, "iptables-save")
+		if legacyErr == nil {
+			r.Firewall = summarizeNetworkFirewall(legacy, "iptables")
+		} else {
+			r.Warnings = append(r.Warnings, "Neither nftables nor iptables rules could be inspected.")
+		}
+	}
+	if len(r.PolicyRules)==0 { r.Findings=append(r.Findings,"No non-default policy-routing rules were detected, or rule inspection was unavailable.") }
+	if len(r.Routes)==0 { r.Findings=append(r.Findings,"No routes were returned by the routing-table inspection.") }
+	if r.Firewall.TProxyRules==0 { r.Findings=append(r.Findings,"No TPROXY rule signature was detected in the inspected firewall rules.") }
+	if r.Firewall.NATRules==0 { r.Findings=append(r.Findings,"No NAT rule signature was detected in the inspected firewall rules.") }
+	if len(r.Warnings)==0 { r.Status="inspected" }
+	return r,nil
+}
+
+func readNetworkCommand(ctx context.Context, name string, args ...string) (string,error) {
+	if _,err:=exec.LookPath(name); err!=nil { return "",err }
+	cctx,cancel:=context.WithTimeout(ctx,3*time.Second); defer cancel()
+	out,err:=exec.CommandContext(cctx,name,args...).Output()
+	if err!=nil { return "",err }
+	if len(out)>2*1024*1024 { return "",fmt.Errorf("inspection output exceeds limit") }
+	return string(out),nil
+}
+
+func parseNetworkPolicyRules(raw string) ([]NetworkPathRule,error) {
+	var rows []map[string]any
+	if err:=json.Unmarshal([]byte(raw),&rows); err!=nil { return nil,err }
+	out:=make([]NetworkPathRule,0,len(rows))
+	for _,m:=range rows {
+		x:=NetworkPathRule{Priority:networkValue(m["priority"]),From:networkValue(m["src"]),To:networkValue(m["dst"]),FirewallMark:networkValue(m["fwmark"]),Table:networkValue(m["table"]),Action:networkValue(m["action"])}
+		if x.Priority=="0" && x.Table=="unspec" { continue }
+		out=append(out,x)
+	}
+	return out,nil
+}
+func parseNetworkRoutes(raw string) ([]NetworkPathRoute,error) {
+	var rows []map[string]any
+	if err:=json.Unmarshal([]byte(raw),&rows); err!=nil { return nil,err }
+	out:=make([]NetworkPathRoute,0,len(rows))
+	for _,m:=range rows {
+		x:=NetworkPathRoute{Destination:networkValue(m["dst"]),Device:networkValue(m["dev"]),Gateway:networkValue(m["gateway"]),Table:networkValue(m["table"]),RouteType:networkValue(m["type"])}
+		if x.Destination=="" { x.Destination="default" }
+		out=append(out,x)
+	}
+	return out,nil
+}
+func networkValue(v any) string {
+	switch x:=v.(type) { case nil:return ""; case string:return x; case float64:return fmt.Sprintf("%.0f",x); default:return fmt.Sprint(x) }
+}
+func summarizeNetworkFirewall(raw, backend string) NetworkPathFirewall {
+	f:=NetworkPathFirewall{Backend:backend}
+	lower:=strings.ToLower(raw)
+	if strings.Contains(lower,"tproxy") { f.TProxyRules=strings.Count(lower,"tproxy") }
+	for _,token:=range []string{"dnat","snat","masquerade","redirect"} { f.NATRules+=strings.Count(lower,token) }
+	for _,token:=range []string{"fwmark","meta mark","ct mark","mark set","--set-mark"} { f.MarkRules+=strings.Count(lower,token) }
+	if backend=="iptables" {
+		for _,line:=range strings.Split(raw,"\n") { if strings.HasPrefix(line,":") { f.Chains++ } }
+	} else {
+		f.Chains=strings.Count(lower,"\"chain\"")
+	}
+	return f
+}
