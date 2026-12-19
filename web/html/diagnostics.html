@@ -35,10 +35,29 @@
   </a-col>
   <a-col :span="24" v-if="report">
     <div class="diagnostics-grid">
-      <div class="diagnostics-panel"><div class="diagnostics-muted">Generated</div><strong>[[ report.generated_at_utc || '—' ]]</strong></div>
-      <div class="diagnostics-panel"><div class="diagnostics-muted">Region</div><strong>[[ report.region || '—' ]]</strong></div>
+      <div class="diagnostics-panel"><div class="diagnostics-muted">Generated (UTC)</div><strong>[[ report.generated_at_utc || '—' ]]</strong></div>
+      <div class="diagnostics-panel"><div class="diagnostics-muted">Probe region</div><strong>[[ report.region_label_en || report.region || '—' ]]</strong></div>
       <div class="diagnostics-panel"><div class="diagnostics-muted">Report ID</div><strong>[[ report.report_id || '—' ]]</strong></div>
-      <div class="diagnostics-panel"><div class="diagnostics-muted">Verdict</div><strong>[[ report.summary && (report.summary.verdict || report.summary.title) || 'Completed' ]]</strong></div>
+      <div class="diagnostics-panel"><div class="diagnostics-muted">Network health score</div><div class="diagnostics-metric">[[ summary.health_score == null ? '—' : summary.health_score + '/100' ]]</div></div>
+    </div>
+    <div class="diagnostics-panel diagnostics-section">
+      <h3>Network intelligence</h3>
+      <div class="diagnostics-kv">
+        <div><div class="diagnostics-muted">Root-cause assessment</div><strong>[[ summary.root_cause_verdict || 'Not available' ]]</strong></div>
+        <div><div class="diagnostics-muted">Censorship severity</div><strong>[[ summary.censorship_severity || '—' ]]</strong></div>
+        <div><div class="diagnostics-muted">Best evasion profile (suggestion only)</div><strong>[[ summary.best_evasion_method || '—' ]]</strong></div>
+        <div><div class="diagnostics-muted">Recommended DNS</div><strong>[[ summary.recommended_dns || '—' ]]</strong></div>
+        <div><div class="diagnostics-muted">Recommended fragment</div><strong>[[ summary.recommended_fragment || '—' ]]</strong></div>
+        <div><div class="diagnostics-muted">Fastly POPs stalled</div><strong>[[ summary.fastly_stalled_count == null ? '—' : summary.fastly_stalled_count ]]</strong></div>
+        <div><div class="diagnostics-muted">Healthy Fastly POP</div><strong>[[ summary.fastly_healthy_pop || 'None detected' ]]</strong></div>
+        <div><div class="diagnostics-muted">International single/multi-stream ratio</div><strong>[[ summary.intl_single_stream_ratio ? (summary.intl_single_stream_ratio * 100).toFixed(0) + '%' : 'Not measured' ]]</strong></div>
+      </div>
+      <p style="margin-top:12px"><strong>[[ summary.headline_en || 'Assessment unavailable' ]]</strong></p>
+      <p class="diagnostics-muted">This assessment uses probes executed on the VPS. It does not measure every client route or establish the end-user ISP experience.</p>
+      <div class="diagnostics-grid diagnostics-section">
+        <div><strong>Findings</strong><ul class="diagnostics-findings"><li v-for="item in (summary.findings_en || [])">[[ item ]]</li><li v-if="!(summary.findings_en || []).length">No findings supplied.</li></ul></div>
+        <div><strong>Suggested protocols</strong><ul class="diagnostics-findings"><li v-for="item in (summary.recommended_protocols || [])">[[ item ]]</li><li v-if="!(summary.recommended_protocols || []).length">No protocol recommendation.</li></ul></div>
+      </div>
     </div>
     <div class="diagnostics-panel" style="margin-top:12px">
       <h3>Diagnostic report</h3>
