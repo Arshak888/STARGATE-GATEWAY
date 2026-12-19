@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -41,14 +42,25 @@ func analyzeNetworkConflicts(rules []NetworkPathRule, routes []NetworkPathRoute,
 			}
 		}
 	}
-	for priority, tables := range priorityTables {
-		if len(tables) > 1 {
-			out = append(out, NetworkPathCorrelation{Severity:"warning", Subject:"Conflicting policy priority " + priority, Detail:"Multiple rules share this priority but select different routing tables. Kernel rule ordering and selectors determine the winner; inspect the complete rule set before changing priorities."})
+	priorities := make([]string, 0, len(priorityTables))
+	for priority := range priorityTables {
+		priorities = append(priorities, priority)
+	}
+	sort.Strings(priorities)
+	for _, priority := range priorities {
+		if len(priorityTables[priority]) > 1 {
+			out = append(out, NetworkPathCorrelation{Severity: "warning", Subject: "Conflicting policy priority " + priority, Detail: "Multiple rules share this priority but select different routing tables. Kernel rule ordering and selectors determine the winner; inspect the complete rule set before changing priorities."})
 		}
 	}
-	for mark, tables := range markTargets {
-		if len(tables) > 1 {
-			out = append(out, NetworkPathCorrelation{Severity:"warning", Subject:"Mark routes to multiple tables " + mark, Detail:"Rules using the same normalized fwmark reference different tables. This can be intentional when selectors differ, but may create surprising path selection."})
+
+	marks := make([]string, 0, len(markTargets))
+	for mark := range markTargets {
+		marks = append(marks, mark)
+	}
+	sort.Strings(marks)
+	for _, mark := range marks {
+		if len(markTargets[mark]) > 1 {
+			out = append(out, NetworkPathCorrelation{Severity: "warning", Subject: "Mark routes to multiple tables " + mark, Detail: "Rules using the same normalized fwmark reference different tables. This can be intentional when selectors differ, but may create surprising path selection."})
 		}
 	}
 	if len(tunnelInterfaces) > 0 {
