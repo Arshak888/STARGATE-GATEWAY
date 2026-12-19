@@ -78,7 +78,7 @@ func RunDeepVPSAudit(ctx context.Context) (*DeepVPSAuditReport, error) {
 		check := DeepAuditInboundCheck{InboundID:in.Id, Tag:in.Tag, Protocol:string(in.Protocol), Port:in.Port, Transport:transport, Enabled:true, Listening:listening, Status:"listening"}
 		if !check.Listening {
 			check.Status = "not-detected"
-			check.Detail = "The configured port was not found in the kernel "+strings.ToUpper(transport)+" socket table. Listener ownership is not inferred.""
+			check.Detail = "The configured port was not found in the kernel "+strings.ToUpper(transport)+" socket table. Listener ownership is not inferred."
 		}
 		report.InboundChecks = append(report.InboundChecks, check)
 		report.TLSChecks = append(report.TLSChecks, inspectInboundTLS(in)...)
