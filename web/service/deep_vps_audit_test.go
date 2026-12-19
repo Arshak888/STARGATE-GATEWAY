@@ -39,3 +39,11 @@ func TestInspectInboundTLSRejectsRelativePaths(t *testing.T) {
 	got:=inspectInboundTLS(in)
 	if len(got)!=1 || got[0].Status!="invalid" { t.Fatalf("expected invalid relative certificate paths, got %+v",got) }
 }
+
+func TestInboundTransportDistinguishesUDPNetworks(t *testing.T) {
+	for _, network := range []string{"kcp", "mkcp", "quic"} {
+		if got:=inboundTransport(`{"network":"`+network+`"}`); got!="udp" { t.Fatalf("network %s mapped to %s",network,got) }
+	}
+	if got:=inboundTransport(`{"network":"tcp"}`); got!="tcp" { t.Fatalf("tcp mapped to %s",got) }
+	if got:=inboundTransport(""); got!="tcp" { t.Fatalf("default mapped to %s",got) }
+}
