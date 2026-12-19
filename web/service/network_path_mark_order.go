@@ -27,7 +27,7 @@ type NetworkFirewallMarkEvidence struct {
 type networkFirewallChainInfo struct { hook, priority string }
 type networkFirewallMarkEdge struct { from, to string }
 
-var networkFirewallJumpPattern = regexp.MustCompile(`(?:^|\\s)-(?:j|g)\\s+([^\\s]+)`)
+var networkFirewallJumpPattern = regexp.MustCompile(`(?:^|\s)-(?:j|g)\s+([^\s]+)`)
 
 func classifyFirewallMarkEvidence(backend, table, chain, hook, priority string) (string, string) {
 	if backend == "iptables" {
