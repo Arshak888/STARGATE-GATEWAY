@@ -58,9 +58,15 @@ func TestSummarizeNetworkFirewallExtractsMarks(t *testing.T) {
 		t.Fatalf("unrelated firewall mark incorrectly matched: %#v", got.MarkValues)
 	}
 
-	nftJSON := `{"mangle":{"key":{"meta":{"key":"mark"}},"value":1}}`
+	nftJSON := `{"nftables":[{"rule":{"expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":1}},{"match":{"op":"==","left":{"ct":{"key":"mark"}},"right":66}}]}}]}`
 	nft := summarizeNetworkFirewall(nftJSON, "nftables")
-	if !networkFirewallHasMark(nft, "0x1") {
-		t.Fatalf("nftables JSON mark was not extracted: %#v", nft.MarkValues)
+	if !networkFirewallHasMark(nft, "1") || !networkFirewallHasMark(nft, "66") {
+		t.Fatalf("nftables JSON marks were not extracted: %#v", nft.MarkValues)
+	}
+
+	unrelatedJSON := `{"nftables":[{"rule":{"expr":[{"mangle":{"key":{"meta":{"key":"priority"}},"value":77}}]}},{"other":{"key":"mark","value":99}}]}`
+	unrelated := summarizeNetworkFirewall(unrelatedJSON, "nftables")
+	if len(unrelated.MarkValues) != 0 {
+		t.Fatalf("unrelated JSON fields were incorrectly treated as marks: %#v", unrelated.MarkValues)
 	}
 }
