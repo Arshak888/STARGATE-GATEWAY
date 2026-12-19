@@ -103,7 +103,7 @@ func (s *InboundGeneratorService) Generate(req InboundGeneratorRequest) (*Inboun
 			settings["clients"] = []any{}
 			settings["decryption"] = "none"
 		case "vless-reality-grpc":
-			serviceName := strings.TrimSpace(req.Path)
+			serviceName := strings.TrimPrefix(strings.TrimSpace(req.Path), "/")
 			if serviceName == "" || len(serviceName) > 128 || strings.ContainsAny(serviceName, "/?#") {
 				return nil, fmt.Errorf("gRPC service name must be 1-128 characters and cannot contain /, ? or #")
 			}
