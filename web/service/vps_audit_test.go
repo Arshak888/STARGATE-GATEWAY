@@ -42,3 +42,19 @@ func TestVPSAuditHonorsCanceledContext(t *testing.T) {
 	ctx,cancel:=context.WithCancel(context.Background()); cancel()
 	if _,err:=(&VPSAuditService{}).Run(ctx); err==nil { t.Fatal("expected canceled context error") }
 }
+
+func TestParseAuditMemInfo(t *testing.T) {
+	got:=parseAuditMemInfo("MemTotal: 1000 kB\nMemAvailable: 250 kB\nSwapTotal: 500 kB\nSwapFree: 125 kB\n")
+	if got["MemTotal"]!=1000 || got["MemAvailable"]!=250 || got["SwapTotal"]!=500 || got["SwapFree"]!=125 { t.Fatalf("unexpected meminfo parse: %#v",got) }
+}
+
+func TestReadAuditResourcesFromFixture(t *testing.T) {
+	root:=t.TempDir()
+	if err:=os.WriteFile(filepath.Join(root,"loadavg"),[]byte("0.10 0.20 0.30 1/100 42"),0600); err!=nil { t.Fatal(err) }
+	if err:=os.WriteFile(filepath.Join(root,"meminfo"),[]byte("MemTotal: 2000 kB\nMemAvailable: 500 kB\nSwapTotal: 1000 kB\nSwapFree: 400 kB\n"),0600); err!=nil { t.Fatal(err) }
+	if err:=os.WriteFile(filepath.Join(root,"uptime"),[]byte("1234.50 9999.00"),0600); err!=nil { t.Fatal(err) }
+	got:=readAuditResources(root)
+	if got.Load1m!="0.10" || got.Load5m!="0.20" || got.Load15m!="0.30" { t.Fatalf("unexpected load averages: %+v",got) }
+	if got.MemoryTotalKB!=2000 || got.MemoryAvailableKB!=500 || got.MemoryUsedPercent!=75 { t.Fatalf("unexpected memory metrics: %+v",got) }
+	if got.SwapTotalKB!=1000 || got.SwapFreeKB!=400 || got.UptimeSeconds!=1234 { t.Fatalf("unexpected swap/uptime metrics: %+v",got) }
+}
