@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -24,9 +25,13 @@ type NetworkFirewallMarkEvidence struct {
 	ReachableHooks []string `json:"reachableHooks,omitempty"`
 	RuleReachability string `json:"ruleReachability,omitempty"`
 	BlockedBy string `json:"blockedBy,omitempty"`
+	HookBaseChain string `json:"hookBaseChain,omitempty"`
+	HookPriorityOrder string `json:"hookPriorityOrder,omitempty"`
+	HookPriorityPeers []string `json:"hookPriorityPeers,omitempty"`
 }
 
 type networkFirewallChainInfo struct { hook, priority string }
+type networkFirewallHookContext struct { hook, baseChain, priority string; priorityValue int; priorityKnown bool; peers []string }
 type networkFirewallMarkEdge struct { from, to string }
 
 func unconditionalIPTablesVerdict(line string) string {
@@ -187,16 +192,19 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		if blockedAt[key]==0 { if verdict:=unconditionalNFTVerdict(exprs); verdict!="" { blockedAt[key]=indices[key]; blockedBy[key]=verdict } }
 	}
 	hooks:=map[string][]string{}
-	for key,info:=range chains {
-		switch strings.ToLower(info.hook) {
-		case "prerouting": hooks[key]=[]string{"prerouting"}
-		case "output": hooks[key]=[]string{"output"}
-		}
-	}
-	propagateFirewallHookReachability(hooks,edges)
+	contexts:=buildNetworkNFTHookContexts(chains,edges)
+	for key,items:=range contexts { for _,item:=range items { if !containsNetworkString(hooks[key],item.hook) { hooks[key]=append(hooks[key],item.hook) } } }
 	var result []NetworkFirewallMarkEvidence
 	for _,item:=range pendingEvidence {
 		reachable:=markReachability(hooks,item.key); item.evidence.ReachableHooks=reachable
+		if inherited:=contexts[item.key]; len(inherited)>0 {
+			ctx:=inherited[0]
+			item.evidence.Hook=ctx.hook
+			item.evidence.HookBaseChain=ctx.baseChain
+			item.evidence.HookPriority=ctx.priority
+			item.evidence.HookPriorityPeers=append([]string(nil),ctx.peers...)
+			if !ctx.priorityKnown { item.evidence.HookPriorityOrder="priority-unavailable" } else if len(ctx.peers)>0 { item.evidence.HookPriorityOrder="shared-priority-order-undefined" } else { item.evidence.HookPriorityOrder="unique-priority" }
+		}
 		item.evidence.RuleReachability="reachable-in-chain"
 		if blockedAt[item.key]>0 && item.evidence.RuleIndex>blockedAt[item.key] { item.evidence.RuleReachability="blocked-by-unconditional-verdict"; item.evidence.BlockedBy=blockedBy[item.key] }
 		switch {
@@ -210,6 +218,40 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		result=append(result,item.evidence)
 	}
 	return result
+}
+
+
+func buildNetworkNFTHookContexts(chains map[string]networkFirewallChainInfo, edges []networkFirewallMarkEdge) map[string][]networkFirewallHookContext {
+	contexts:=map[string][]networkFirewallHookContext{}
+	byPriority:=map[string][]string{}
+	for key,info:=range chains {
+		hook:=strings.ToLower(info.hook)
+		if hook!="prerouting" && hook!="output" { continue }
+		value,err:=strconv.Atoi(info.priority)
+		ctx:=networkFirewallHookContext{hook:hook,baseChain:key,priority:info.priority,priorityValue:value,priorityKnown:err==nil}
+		contexts[key]=append(contexts[key],ctx)
+		if err==nil { group:=hook+"/"+strconv.Itoa(value); byPriority[group]=append(byPriority[group],key) }
+	}
+	for key,items:=range contexts {
+		for i:=range items {
+			if !items[i].priorityKnown { continue }
+			peers:=byPriority[items[i].hook+"/"+strconv.Itoa(items[i].priorityValue)]
+			for _,peer:=range peers { if peer!=items[i].baseChain { items[i].peers=append(items[i].peers,peer) } }
+		}
+		contexts[key]=items
+	}
+	changed:=true
+	for pass:=0; changed && pass<=len(edges); pass++ {
+		changed=false
+		for _,edge:=range edges {
+			for _,ctx:=range contexts[edge.from] {
+				found:=false
+				for _,existing:=range contexts[edge.to] { if existing.baseChain==ctx.baseChain && existing.hook==ctx.hook { found=true; break } }
+				if !found { contexts[edge.to]=append(contexts[edge.to],ctx); changed=true }
+			}
+		}
+	}
+	return contexts
 }
 
 func propagateFirewallHookReachability(hooks map[string][]string, edges []networkFirewallMarkEdge) {
