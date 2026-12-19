@@ -164,6 +164,7 @@
         <div class="audit-panel"><div class="audit-muted">TPROXY signatures</div><strong>[[ networkPathReport.firewall.tproxyRules ]]</strong></div>
         <div class="audit-panel"><div class="audit-muted">NAT signatures</div><strong>[[ networkPathReport.firewall.natRules ]]</strong></div>
         <div class="audit-panel"><div class="audit-muted">Mark signatures</div><strong>[[ networkPathReport.firewall.markRules ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Observed mark values</div><strong>[[ (networkPathReport.firewall.markValues || []).join(', ') || 'None detected' ]]</strong></div>
       </div>
       <h4>Policy routing rules</h4>
       <div v-for="(item,index) in networkPathReport.policyRules" :key="index" class="audit-muted">Priority [[ item.priority ]] · [[ item.action || 'lookup' ]] · from [[ item.from || 'any' ]] · to [[ item.to || 'any' ]] · mark [[ item.firewallMark || '—' ]] · table [[ item.table || '—' ]]</div>
