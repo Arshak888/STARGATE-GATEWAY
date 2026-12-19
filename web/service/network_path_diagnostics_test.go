@@ -199,3 +199,15 @@ func TestCorrelateNetworkFirewallMarkOrderIgnoresBlockedAssignment(t *testing.T)
 	got := correlateNetworkFirewallMarkOrder([]NetworkPathRule{{Priority:"100",FirewallMark:"0x11"}},firewall)
 	if len(got) != 0 { t.Fatalf("blocked assignment produced a policy-routing correlation: %#v",got) }
 }
+
+
+func TestNetworkFirewallHasMarkIgnoresOnlyBlockedEvidence(t *testing.T) {
+	blocked := NetworkPathFirewall{
+		MarkAssignments: []string{"0x21"},
+		MarkEvidence: []NetworkFirewallMarkEvidence{{Kind:"assignment",Value:"0x21",Reachability:"blocked-in-chain",RuleReachability:"blocked-by-unconditional-verdict",BlockedBy:"DROP"}},
+	}
+	if networkFirewallHasMark(blocked,"0x21") { t.Fatal("blocked mark assignment was treated as available") }
+	reachable := blocked
+	reachable.MarkEvidence = append(reachable.MarkEvidence,NetworkFirewallMarkEvidence{Kind:"assignment",Value:"0x21",Reachability:"reachable-from-hook",RuleReachability:"reachable-in-chain"})
+	if !networkFirewallHasMark(reachable,"0x21") { t.Fatal("reachable assignment was ignored because another assignment was blocked") }
+}
