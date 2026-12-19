@@ -163,8 +163,16 @@
         <div class="audit-panel"><div class="audit-muted">Firewall</div><strong>[[ networkPathReport.firewall.backend || 'Unavailable' ]]</strong></div>
         <div class="audit-panel"><div class="audit-muted">TPROXY signatures</div><strong>[[ networkPathReport.firewall.tproxyRules ]]</strong></div>
         <div class="audit-panel"><div class="audit-muted">NAT signatures</div><strong>[[ networkPathReport.firewall.natRules ]]</strong></div>
-        <div class="audit-panel"><div class="audit-muted">Mark signatures</div><strong>[[ networkPathReport.firewall.markRules ]]</strong></div>
-        <div class="audit-panel"><div class="audit-muted">Observed mark values</div><strong>[[ (networkPathReport.firewall.markValues || []).join(', ') || 'None detected' ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Mark-related rules</div><strong>[[ networkPathReport.firewall.markRules ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Mark assignments</div><strong>[[ (networkPathReport.firewall.markAssignments || []).length ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Mark match conditions</div><strong>[[ (networkPathReport.firewall.markMatches || []).length ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">All observed mark values</div><strong>[[ (networkPathReport.firewall.markValues || []).join(', ') || 'None detected' ]]</strong></div>
+      </div>
+      <h4>Firewall mark evidence</h4>
+      <p class="audit-muted">Assignments set or overwrite packet marks; match conditions only test an existing mark. A match is never treated as proof that a policy mark is being assigned. Values are normalized with their masks for comparison. This is rule evidence, not proof that a particular packet traversed the rule.</p>
+      <div class="audit-grid">
+        <div class="audit-panel"><strong>Assignments</strong><div class="audit-muted">[[ (networkPathReport.firewall.markAssignments || []).join(', ') || 'None detected' ]]</div></div>
+        <div class="audit-panel"><strong>Match conditions</strong><div class="audit-muted">[[ (networkPathReport.firewall.markMatches || []).join(', ') || 'None detected' ]]</div></div>
       </div>
       <h4>Policy routing rules</h4>
       <div v-for="(item,index) in networkPathReport.policyRules" :key="index" class="audit-muted">Priority [[ item.priority ]] · [[ item.action || 'lookup' ]] · from [[ item.from || 'any' ]] · to [[ item.to || 'any' ]] · mark [[ item.firewallMark || '—' ]] · table [[ item.table || '—' ]]</div>
