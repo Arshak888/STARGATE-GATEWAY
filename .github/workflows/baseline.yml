@@ -75,7 +75,7 @@ jobs:
       - name: Run dependency diagnostics unit tests
         env:
           CGO_ENABLED: '1'
-        run: go test ./web/service -run '^Test(DependencyFeaturesForSpec|DependencyFeatureChecksAreRequired|AppendDependencyCheckSummary|DependencyCatalogHasUniqueCoreNames)
+        run: go test ./web/service -run '^Test(DependencyFeaturesForSpec|DependencyFeatureChecksAreRequired|AppendDependencyCheckSummary|DependencyCatalogHasUniqueCoreNames)$' -count=1
 
       - name: Run read-only runtime diagnostics unit tests
         env:
