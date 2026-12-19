@@ -180,6 +180,14 @@
         <div class="audit-muted" v-if="node.note">[[ node.note ]]</div>
       </div>
       <p v-if="!networkPathReport.tunnelTopology || !networkPathReport.tunnelTopology.length" class="audit-muted">No saved VPN/SSH tunnel dependencies or static Xray outbounds were found.</p>
+      <h4>Live tunnel carrier health</h4>
+      <p class="audit-muted">Checks configured VPN interfaces against the operating-system interface inventory and, on Linux, carrier/operstate metadata. A locally ready interface does not prove a remote handshake or end-to-end connectivity.</p>
+      <div v-for="item in networkPathReport.tunnelHealth" :key="'health-'+item.tag" style="padding:8px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
+        <strong>[[ item.tag ]]</strong> · [[ item.kind ]] · <a-tag :color="item.status==='ready'?'green':(item.status==='disabled'?'default':'orange')">[[ item.status ]]</a-tag>
+        <span class="audit-muted" v-if="item.interface"> · [[ item.interface ]]</span>
+        <div class="audit-muted">[[ item.detail ]]</div>
+      </div>
+      <p v-if="!networkPathReport.tunnelHealth || !networkPathReport.tunnelHealth.length" class="audit-muted">No live tunnel health records were available.</p>
       <h4>Tunnel / Policy Routing / Firewall correlation</h4>
       <p class="audit-muted">Cross-checks policy-table references, fwmark evidence and configured tunnel interfaces against the collected route and firewall snapshots. A mismatch is a diagnostic lead, not proof of packet loss.</p>
       <div v-for="(item,index) in networkPathReport.correlations" :key="'correlation-'+index" style="padding:8px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
