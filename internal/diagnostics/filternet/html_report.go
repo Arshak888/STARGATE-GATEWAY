@@ -103,7 +103,8 @@ func buildHTMLViewData(rep *Report) htmlViewData {
 		{Key: "DoT TLS 853 (1.1.1.1 / AdGuard)", ValA: "TCP/853", ValB: fmt.Sprintf("%.0f / %.0f ms", p.DoT1111.RTTMs, p.DoTAdGuard.RTTMs), Status: boolPairLabel(p.DoT1111.TLSOK, p.DoTAdGuard.TLSOK), OK: p.DoT1111.TLSOK || p.DoTAdGuard.TLSOK},
 		{Key: "DoQ UDP 853 (AdGuard QUIC)", ValA: "94.140.14.14:853", ValB: fmt.Sprintf("%.0f ms (%d B)", p.DoQAdGuard853.RTTMs, p.DoQAdGuard853.Bytes), Status: passOrBlocked(p.DoQAdGuard853.OK, p.DoQAdGuard853.Err), OK: p.DoQAdGuard853.OK},
 		{Key: "HTTP/3 QUIC UDP 443 (Cloudflare)", ValA: "104.16.132.229:443", ValB: fmt.Sprintf("%.0f ms (%d B)", p.QUICCF443.RTTMs, p.QUICCF443.Bytes), Status: passOrBlocked(p.QUICCF443.OK, p.QUICCF443.Err), OK: p.QUICCF443.OK},
-		{Key: "Bare-IP DoH (1.1.1.1)", ValA: "HTTPS/443", ValB: fmt.Sprintf("%.0f ms (HTTP %d)", p.DoHIP1111.RTTMs, p.DoHIP1111.HTTPCode), Status: passOrBlocked(p.DoHIP1111.OK, p.DoHIP1111.Err), OK: p.DoHIP1111.OK},
+		{Key: "Bare-IP DoH 1.1.1.1 (H1 / H2)", ValA: "HTTPS/443", ValB: fmt.Sprintf("HTTP %d / %d", p.DoHIP1111.HTTPCode, p.DoHIP1111H2.HTTPCode), Status: boolPairLabel(p.DoHIP1111.OK, p.DoHIP1111H2.OK), OK: p.DoHIP1111.OK || p.DoHIP1111H2.OK},
+		{Key: "Bare-IP DoH Alt (8.8.8.8 / 9.9.9.9 H2 / AdGuard)", ValA: "RFC 8484", ValB: fmt.Sprintf("%d / %d / %d", p.DoHIP8888.HTTPCode, p.DoHIP9999.HTTPCode, p.DoHIPAdGuard.HTTPCode), Status: fmt.Sprintf("%t / %t / %t", p.DoHIP8888.OK, p.DoHIP9999.OK, p.DoHIPAdGuard.OK), OK: p.DoHIP8888.OK || p.DoHIP9999.OK || p.DoHIPAdGuard.OK},
 		{Key: "Domain DoH (cloudflare-dns.com / dns.google)", ValA: "HTTPS SNI", ValB: fmt.Sprintf("HTTP %d / %d", p.DoHDomainCF.HTTPCode, p.DoHDomainGoogle.HTTPCode), Status: boolPairLabel(p.DoHDomainCF.OK, p.DoHDomainGoogle.OK), OK: p.DoHDomainCF.OK || p.DoHDomainGoogle.OK},
 		{Key: "NTP Time Sync (Google / Cloudflare)", ValA: "UDP/123", ValB: fmt.Sprintf("%.0f / %.0f ms", p.NTPGoogle.RTTMs, p.NTPCloudflare.RTTMs), Status: boolPairLabel(p.NTPGoogle.OK, p.NTPCloudflare.OK), OK: p.NTPGoogle.OK && p.NTPCloudflare.OK},
 	}
@@ -145,6 +146,7 @@ func buildHTMLViewData(rep *Report) htmlViewData {
 	fastlyOrder := []string{
 		"151.101.18.132_4k", "151.101.18.132_20k", "146.75.118.132_20k", "151.101.130.132_20k",
 		"151.101.18.132_full", "151.101.130.132_full", "151.101.66.132_full", "146.75.118.132_full",
+		"151.101.2.132_full", "151.101.194.132_full",
 	}
 	var fastlyRows []htmlRow
 	for _, k := range fastlyOrder {
@@ -768,7 +770,7 @@ th {
 
     <div class="card" style="margin-bottom:0;">
       <div class="card-title">
-        <span data-fa="۴. تست کامل دانلود Fastly (قفل 5.5KB، 41KB و 128KB)" data-en="4. Fastly Mirror Full-GET Stall Matrix (5.5KB / 41KB / 128KB)"></span>
+        <span data-fa="۴. تست کامل دانلود Fastly (۶ نود · 512KB)" data-en="4. Fastly Mirror Full-GET Stall Matrix (6 POPs · 512KB)"></span>
       </div>
       <div class="tbl-wrap">
         <table>
