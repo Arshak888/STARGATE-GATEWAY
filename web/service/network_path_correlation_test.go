@@ -1,6 +1,9 @@
 package service
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestCorrelateNetworkPathFindsMissingPolicyTableAndMark(t *testing.T) {
 	rules := []NetworkPathRule{
@@ -36,5 +39,26 @@ func TestCorrelateNetworkPathDoesNotFlagPresentTableOrInterface(t *testing.T) {
 	got := correlateNetworkPath(rules, routes, NetworkPathFirewall{MarkRules:1, MarkValues:[]string{"0x1/0xffffffff"}}, topology)
 	if len(got) != 0 {
 		t.Fatalf("unexpected findings for aligned route evidence: %#v", got)
+	}
+}
+
+func TestCorrelateNetworkPathDoesNotTreatMarkMatchAsAssignment(t *testing.T) {
+	rules := []NetworkPathRule{{Priority:"100", Table:"100", FirewallMark:"0x1"}}
+	firewall := NetworkPathFirewall{MarkValues:[]string{"0x1"}, MarkMatches:[]string{"0x1"}}
+	got := correlateNetworkPath(rules, []NetworkPathRoute{{Destination:"default", Table:"100", Device:"wg0"}}, firewall, nil)
+	if len(got) != 1 || got[0].Subject != "Firewall mark 0x1" {
+		t.Fatalf("mark match was incorrectly accepted as an assignment: %#v", got)
+	}
+	if !strings.Contains(got[0].Detail, "no matching mark assignment") {
+		t.Fatalf("expected precise assignment warning, got %q", got[0].Detail)
+	}
+}
+
+func TestCorrelateNetworkPathAcceptsMatchingMarkAssignment(t *testing.T) {
+	rules := []NetworkPathRule{{Priority:"100", Table:"100", FirewallMark:"0x1/0xff"}}
+	firewall := NetworkPathFirewall{MarkAssignments:[]string{"0x101/0xff"}}
+	got := correlateNetworkPath(rules, []NetworkPathRoute{{Destination:"default", Table:"100", Device:"wg0"}}, firewall, nil)
+	if len(got) != 0 {
+		t.Fatalf("matching masked assignment should satisfy correlation: %#v", got)
 	}
 }
