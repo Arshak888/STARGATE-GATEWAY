@@ -168,12 +168,15 @@ func networkValue(v any) string {
 	switch x:=v.(type) { case nil:return ""; case string:return x; case float64:return fmt.Sprintf("%.0f",x); default:return fmt.Sprint(x) }
 }
 var networkFirewallMarkPattern = regexp.MustCompile(`(?i)(?:--(?:set-xmark|set-mark|mark|tproxy-mark)|(?:meta|ct)\s+mark(?:\s+set)?)\s+((?:0x[0-9a-f]+|[0-9]+)(?:/(?:0x[0-9a-f]+|[0-9]+))?)`)
+var networkFirewallJSONMarkPattern = regexp.MustCompile(`(?i)"key"\s*:\s*"mark"[\s\S]{0,256}?"value"\s*:\s*(0x[0-9a-f]+|[0-9]+)`)
 
 func extractNetworkFirewallMarks(raw string) []string {
-	matches := networkFirewallMarkPattern.FindAllStringSubmatch(raw, -1)
-	values := make([]string, 0, len(matches))
-	for _, match := range matches {
-		if len(match) > 1 && match[1] != "" { values = append(values, strings.ToLower(match[1])) }
+	values := []string{}
+	for _, pattern := range []*regexp.Regexp{networkFirewallMarkPattern, networkFirewallJSONMarkPattern} {
+		matches := pattern.FindAllStringSubmatch(raw, -1)
+		for _, match := range matches {
+			if len(match) > 1 && match[1] != "" { values = append(values, strings.ToLower(match[1])) }
+		}
 	}
 	return uniqueNetworkStrings(values)
 }
