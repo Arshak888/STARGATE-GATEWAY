@@ -110,7 +110,7 @@ func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		for _, found := range networkFirewallMatchPattern.FindAllStringSubmatch(line,-1) {
 			if len(found)>1 { pendingEvidence=append(pendingEvidence,pending{NetworkFirewallMarkEvidence{Kind:"match",Value:strings.ToLower(found[1]),Backend:"iptables",Table:table,Chain:chain,RuleIndex:indices[key],OrderScope:orderScope,Assessment:assessment},key}) }
 		}
-		if blockedAt[key] == 0 { if verdict:=unconditionalIPTablesVerdict(strings.TrimPrefix(line,"-A ")); verdict!="" { blockedAt[key]=indices[key]; blockedBy[key]=verdict } }
+		if blockedAt[key] == 0 { if verdict:=unconditionalIPTablesVerdict(line); verdict!="" { blockedAt[key]=indices[key]; blockedBy[key]=verdict } }
 	}
 	hooks:=map[string][]string{}
 	for _, base:=range []struct{key,hook string}{{"mangle/PREROUTING","prerouting"},{"mangle/OUTPUT","output"}} {
