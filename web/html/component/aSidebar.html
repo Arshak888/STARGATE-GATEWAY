@@ -108,6 +108,13 @@
                     {{ end }}
                     {{ if .perms.superAdmin }}
                     {
+                        key: '{{ .base_path }}panel/audit',
+                        icon: 'radar-chart',
+                        title: 'VPS audit'
+                    },
+                    {{ end }}
+                    {{ if .perms.superAdmin }}
+                    {
                         key: '{{ .base_path }}panel/generator',
                         icon: 'control',
                         title: 'Inbound generator'
