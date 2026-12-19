@@ -268,7 +268,7 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		case item.evidence.RuleReachability=="blocked-by-unconditional-verdict": item.evidence.Reachability="blocked-in-chain"
 		case len(reachable)>0:
 			item.evidence.Reachability="reachable-from-hook"
-			if containsNetworkString(reachable,"prerouting") { item.evidence.Assessment="prerouting-candidate" } else if containsNetworkString(reachable,"output") && !(item.evidence.Hook=="output" && item.evidence.HookBaseChainType=="route") { item.evidence.Assessment="local-output-candidate" }
+			if containsNetworkString(reachable,"prerouting") { item.evidence.Assessment="prerouting-candidate" } else if containsNetworkString(reachable,"output") { if item.evidence.Hook=="output" && item.evidence.HookBaseChainType=="route" { item.evidence.Assessment="local-output-reroute-candidate" } else { item.evidence.Assessment="local-output-candidate" } }
 		case known[item.key]: item.evidence.Reachability="not-proven-reachable"
 		default: item.evidence.Reachability="reachability-unknown"
 		}
