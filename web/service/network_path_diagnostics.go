@@ -31,6 +31,8 @@ type NetworkPathRoute struct {
 type NetworkPathFirewall struct {
 	Backend string `json:"backend"`
 	MarkValues []string `json:"markValues,omitempty"`
+	MarkAssignments []string `json:"markAssignments,omitempty"`
+	MarkMatches []string `json:"markMatches,omitempty"`
 	TProxyRules int `json:"tproxyRules"`
 	NATRules int `json:"natRules"`
 	MarkRules int `json:"markRules"`
@@ -167,13 +169,14 @@ func parseNetworkRoutes(raw string) ([]NetworkPathRoute,error) {
 func networkValue(v any) string {
 	switch x:=v.(type) { case nil:return ""; case string:return x; case float64:return fmt.Sprintf("%.0f",x); default:return fmt.Sprint(x) }
 }
-var networkFirewallMarkPattern = regexp.MustCompile(`(?i)(?:--(?:set-xmark|set-mark|mark|tproxy-mark)|(?:meta|ct)\s+mark(?:\s+set)?)\s+((?:0x[0-9a-f]+|[0-9]+)(?:/(?:0x[0-9a-f]+|[0-9]+))?)`)
+var networkFirewallAssignmentPattern = regexp.MustCompile(`(?i)(?:--(?:set-xmark|set-mark|tproxy-mark)|(?:meta|ct)\\s+mark\\s+set)\\s+((?:0x[0-9a-f]+|[0-9]+)(?:/(?:0x[0-9a-f]+|[0-9]+))?)`)
+var networkFirewallMatchPattern = regexp.MustCompile(`(?i)--mark\\s+((?:0x[0-9a-f]+|[0-9]+)(?:/(?:0x[0-9a-f]+|[0-9]+))?)`)
 
 func networkJSONMarkSelector(value any) bool {
 	switch item := value.(type) {
 	case map[string]any:
 		for key, child := range item {
-			if (key == "meta" || key == "ct") {
+			if key == "meta" || key == "ct" {
 				if fields, ok := child.(map[string]any); ok && networkValue(fields["key"]) == "mark" { return true }
 			}
 			if networkJSONMarkSelector(child) { return true }
@@ -192,21 +195,20 @@ func networkJSONMarkScalar(value any) (string, bool) {
 	return "", false
 }
 
-func extractNetworkNFTMarks(raw string) []string {
+func extractNetworkNFTMarkEvidence(raw string) (assignments, matches []string) {
 	decoder := json.NewDecoder(strings.NewReader(raw))
 	decoder.UseNumber()
 	var root any
-	if decoder.Decode(&root) != nil { return nil }
-	values := []string{}
+	if decoder.Decode(&root) != nil { return nil, nil }
 	var walk func(any)
 	walk = func(value any) {
 		switch item := value.(type) {
 		case map[string]any:
 			if expression, ok := item["mangle"].(map[string]any); ok && networkJSONMarkSelector(expression["key"]) {
-				if mark, ok := networkJSONMarkScalar(expression["value"]); ok { values = append(values, mark) }
+				if mark, ok := networkJSONMarkScalar(expression["value"]); ok { assignments = append(assignments, mark) }
 			}
 			if expression, ok := item["match"].(map[string]any); ok && networkJSONMarkSelector(expression["left"]) {
-				if mark, ok := networkJSONMarkScalar(expression["right"]); ok { values = append(values, mark) }
+				if mark, ok := networkJSONMarkScalar(expression["right"]); ok { matches = append(matches, mark) }
 			}
 			for _, child := range item { walk(child) }
 		case []any:
@@ -214,20 +216,30 @@ func extractNetworkNFTMarks(raw string) []string {
 		}
 	}
 	walk(root)
-	return values
+	return uniqueNetworkStrings(assignments), uniqueNetworkStrings(matches)
+}
+
+func extractNetworkFirewallMarkEvidence(raw, backend string) (assignments, matches []string) {
+	if backend == "nftables" {
+		return extractNetworkNFTMarkEvidence(raw)
+	}
+	for _, found := range networkFirewallAssignmentPattern.FindAllStringSubmatch(raw, -1) {
+		if len(found) > 1 && found[1] != "" { assignments = append(assignments, strings.ToLower(found[1])) }
+	}
+	for _, found := range networkFirewallMatchPattern.FindAllStringSubmatch(raw, -1) {
+		if len(found) > 1 && found[1] != "" { matches = append(matches, strings.ToLower(found[1])) }
+	}
+	return uniqueNetworkStrings(assignments), uniqueNetworkStrings(matches)
 }
 
 func extractNetworkFirewallMarks(raw string) []string {
-	values := []string{}
-	for _, match := range networkFirewallMarkPattern.FindAllStringSubmatch(raw, -1) {
-		if len(match) > 1 && match[1] != "" { values = append(values, strings.ToLower(match[1])) }
-	}
-	values = append(values, extractNetworkNFTMarks(raw)...)
-	return uniqueNetworkStrings(values)
+	assignments, matches := extractNetworkFirewallMarkEvidence(raw, "iptables")
+	return uniqueNetworkStrings(append(assignments, matches...))
 }
 
 func summarizeNetworkFirewall(raw, backend string) NetworkPathFirewall {
-	f:=NetworkPathFirewall{Backend:backend, MarkValues:extractNetworkFirewallMarks(raw)}
+	assignments, matches := extractNetworkFirewallMarkEvidence(raw, backend)
+	f:=NetworkPathFirewall{Backend:backend, MarkAssignments:assignments, MarkMatches:matches, MarkValues:uniqueNetworkStrings(append(append([]string{}, assignments...), matches...))}
 	lower:=strings.ToLower(raw)
 	if strings.Contains(lower,"tproxy") { f.TProxyRules=strings.Count(lower,"tproxy") }
 	for _,token:=range []string{"dnat","snat","masquerade","redirect"} { f.NATRules+=strings.Count(lower,token) }
