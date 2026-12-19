@@ -23,6 +23,7 @@ func NewDiagnosticsController(g *gin.RouterGroup) *DiagnosticsController {
 	g.POST("/deep-audit", a.deepAudit)
 	g.POST("/service-health", a.serviceHealth)
 	g.POST("/runtime", a.runtime)
+	g.POST("/dependencies", a.dependencies)
 	return a
 }
 
@@ -130,6 +131,24 @@ func (a *DiagnosticsController) runtime(c *gin.Context) {
 			c.JSON(http.StatusGatewayTimeout, gin.H{"success": false, "msg": "Runtime diagnostics timed out"})
 		} else {
 			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Runtime diagnostics could not be completed"})
+		}
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	jsonObj(c, report, nil)
+}
+
+func (a *DiagnosticsController) dependencies(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
+	defer cancel()
+	report, err := (service.DependencyDiagnosticsService{}).Run(ctx)
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			c.JSON(http.StatusRequestTimeout, gin.H{"success": false, "msg": "Dependency diagnostics were canceled"})
+		} else if errors.Is(err, context.DeadlineExceeded) {
+			c.JSON(http.StatusGatewayTimeout, gin.H{"success": false, "msg": "Dependency diagnostics timed out"})
+		} else {
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Dependency diagnostics could not be completed"})
 		}
 		return
 	}
