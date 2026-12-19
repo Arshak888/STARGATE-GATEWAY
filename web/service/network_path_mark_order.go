@@ -282,7 +282,11 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 				if ctx.hook=="output" && ctx.chainType=="route" { item.evidence.Assessment="local-output-reroute-candidate" }
 			} else {
 				item.evidence.Hook="multiple"
-				item.evidence.Assessment="multi-hook-candidate"
+				if containsNetworkString(reachable,"prerouting") && containsNetworkString(reachable,"output") {
+					item.evidence.Assessment="multi-hook-candidate"
+				} else {
+					item.evidence.Assessment="multi-base-chain-candidate"
+				}
 			}
 		}
 		item.evidence.RuleReachability="reachable-in-chain"
@@ -291,7 +295,7 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		case item.evidence.RuleReachability=="blocked-by-unconditional-verdict": item.evidence.Reachability="blocked-in-chain"
 		case len(reachable)>0:
 			item.evidence.Reachability="reachable-from-hook"
-			if containsNetworkString(reachable,"prerouting") && containsNetworkString(reachable,"output") { item.evidence.Assessment="multi-hook-candidate" } else if containsNetworkString(reachable,"prerouting") { item.evidence.Assessment="prerouting-candidate" } else if containsNetworkString(reachable,"output") && item.evidence.Assessment!="local-output-reroute-candidate" { item.evidence.Assessment="local-output-candidate" }
+			if containsNetworkString(reachable,"prerouting") && containsNetworkString(reachable,"output") { item.evidence.Assessment="multi-hook-candidate" } else if len(item.evidence.HookContexts)>1 { item.evidence.Assessment="multi-base-chain-candidate" } else if containsNetworkString(reachable,"prerouting") { item.evidence.Assessment="prerouting-candidate" } else if containsNetworkString(reachable,"output") && item.evidence.Assessment!="local-output-reroute-candidate" { item.evidence.Assessment="local-output-candidate" }
 		case known[item.key]: item.evidence.Reachability="not-proven-reachable"
 		default: item.evidence.Reachability="reachability-unknown"
 		}
