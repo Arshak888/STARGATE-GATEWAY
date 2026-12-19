@@ -25,12 +25,13 @@
         <a-button icon="scan" :loading="deepRunning" :disabled="deepRunning" @click="runDeepAudit">Run inbound / TLS inspection</a-button>
         <a-button icon="dashboard" :loading="healthRunning" :disabled="healthRunning" @click="runServiceHealth">Inspect service health</a-button>
         <a-button icon="bug" :loading="runtimeRunning" :disabled="runtimeRunning" @click="runRuntimeDiagnostics">Run runtime diagnostics</a-button>
+        <a-button icon="deployment-unit" :loading="dependencyRunning" :disabled="dependencyRunning" @click="runDependencyDiagnostics">Inspect dependencies</a-button>
       </div>
     </div>
   </a-col>
   <a-col :span="24" v-if="error"><a-alert type="error" show-icon :message="error" /></a-col>
   <a-col :span="24" v-if="healthError"><a-alert type="error" show-icon :message="healthError" /></a-col>
-  NaN
+  <a-col :span="24" v-if="healthReport">
     <div class="audit-panel">
       <h3>Service Health Inspector</h3>
       <p class="audit-muted">Read-only runtime snapshot of the Stargate panel and managed backend cores. No service-control commands are issued.</p>
@@ -53,6 +54,41 @@
         <div class="audit-muted">[[ core.detail || (core.inbounds + ' configured inbounds') ]]</div>
       </div>
       <p class="audit-muted">This report reflects the panel's in-process view. It is not a full systemd dependency or external reachability test.</p>
+    </div>
+  </a-col>
+  <a-col :span="24" v-if="runtimeError"><a-alert type="error" show-icon :message="runtimeError" /></a-col>
+  <a-col :span="24" v-if="runtimeReport">
+    <div class="audit-panel"><h3>Runtime Diagnostics</h3>
+      <p class="audit-muted">Interprets the current core state snapshot. Raw daemon logs are not read and services are never restarted.</p>
+      <div class="audit-grid">
+        <div class="audit-panel"><div class="audit-muted">Status</div><strong>[[ runtimeReport.status ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Checked</div><strong>[[ runtimeReport.summary.checked ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Healthy</div><strong>[[ runtimeReport.summary.healthy ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Warnings</div><strong>[[ runtimeReport.summary.warnings ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Critical</div><strong>[[ runtimeReport.summary.critical ]]</strong></div>
+      </div>
+      <div v-for="item in runtimeReport.diagnostics" :key="item.core + item.code" style="padding:10px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
+        <strong>[[ item.severity.toUpperCase() ]] — [[ item.core ]] — [[ item.summary ]]</strong><div class="audit-muted">[[ item.recommendation ]]</div>
+      </div>
+      <p v-if="!runtimeReport.diagnostics.length" class="audit-muted">No runtime issues detected.</p>
+    </div>
+  </a-col>
+  <a-col :span="24" v-if="dependencyError"><a-alert type="error" show-icon :message="dependencyError" /></a-col>
+  <a-col :span="24" v-if="dependencyReport">
+    <div class="audit-panel"><h3>Dependency Diagnostics</h3>
+      <p class="audit-muted">Catalog-based read-only checks for required daemon binaries and kernel modules. Optional module absence is informational and does not indicate failure.</p>
+      <div class="audit-grid">
+        <div class="audit-panel"><div class="audit-muted">Status</div><strong>[[ dependencyReport.status ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Checked</div><strong>[[ dependencyReport.summary.checked ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Available</div><strong>[[ dependencyReport.summary.available ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Missing required</div><strong>[[ dependencyReport.summary.missing ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Missing optional</div><strong>[[ dependencyReport.summary.optional ]]</strong></div>
+      </div>
+      <div v-for="item in dependencyReport.checks" :key="item.core + item.kind + item.name" style="padding:9px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
+        <strong>[[ item.severity.toUpperCase() ]] — [[ item.core ]] — [[ item.kind ]] — [[ item.name ]]</strong>
+        <div class="audit-muted">[[ item.detail ]]</div>
+      </div>
+      <ul class="audit-list"><li v-for="note in dependencyReport.notes">[[ note ]]</li></ul>
     </div>
   </a-col>
   <a-col :span="24" v-if="report">
@@ -135,7 +171,7 @@
 <script>
   new Vue({
     el:'#app',
-    data:{pageTitle:'VPS audit',pageClass:'audit-page',running:false,report:null,error:'',deepRunning:false,deepReport:null,healthRunning:false,healthReport:null,healthError:'',runtimeRunning:false,runtimeReport:null,runtimeError:''},
+    data:{pageTitle:'VPS audit',pageClass:'audit-page',running:false,report:null,error:'',deepRunning:false,deepReport:null,healthRunning:false,healthReport:null,healthError:'',runtimeRunning:false,runtimeReport:null,runtimeError:'',dependencyRunning:false,dependencyReport:null,dependencyError:''},
     methods:{
       async runAudit(){
         this.running=true; this.error=''; this.report=null;
@@ -171,7 +207,19 @@
         }catch(err){ this.healthError=(err.response&&err.response.data&&err.response.data.msg)||err.message||'Service health inspection failed'; }
         finally{this.healthRunning=false;}
       },
-      clearReport(){this.report=null;this.deepReport=null;this.healthReport=null;this.error='';this.healthError='';}
+      async runRuntimeDiagnostics(){
+        this.runtimeRunning=true; this.runtimeError=''; this.runtimeReport=null;
+        try{ const response=await axios.post(basePath+'panel/api/diagnostics/runtime',{},{timeout:20000}); const payload=response.data||{}; if(payload.success===false) throw new Error(payload.msg||'Runtime diagnostics failed'); this.runtimeReport=payload.obj||payload.data||payload; this.$message.success('Runtime diagnostics completed'); }
+        catch(err){ this.runtimeError=(err.response&&err.response.data&&err.response.data.msg)||err.message||'Runtime diagnostics failed'; }
+        finally{this.runtimeRunning=false;}
+      },
+      async runDependencyDiagnostics(){
+        this.dependencyRunning=true; this.dependencyError=''; this.dependencyReport=null;
+        try{ const response=await axios.post(basePath+'panel/api/diagnostics/dependencies',{},{timeout:25000}); const payload=response.data||{}; if(payload.success===false) throw new Error(payload.msg||'Dependency diagnostics failed'); this.dependencyReport=payload.obj||payload.data||payload; this.$message.success('Dependency diagnostics completed'); }
+        catch(err){ this.dependencyError=(err.response&&err.response.data&&err.response.data.msg)||err.message||'Dependency diagnostics failed'; }
+        finally{this.dependencyRunning=false;}
+      },
+      clearReport(){this.report=null;this.deepReport=null;this.healthReport=null;this.runtimeReport=null;this.dependencyReport=null;this.error='';this.healthError='';this.runtimeError='';this.dependencyError='';}
     }
   });
 </script>
