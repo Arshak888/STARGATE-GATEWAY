@@ -38,7 +38,7 @@ jobs:
         run: |
           unformatted="$(gofmt -l $(git ls-files '*.go'))"
           if [ -n "$unformatted" ]; then
-            echo "::warning::Existing upstream Go formatting drift detected; files are not rewritten during baseline verification."
+            echo "::warning::Existing upstream formatting drift detected; files are not rewritten during baseline verification."
             echo "$unformatted"
           fi
 
@@ -90,12 +90,7 @@ jobs:
       - name: Run network path diagnostics unit tests
         env:
           CGO_ENABLED: '1'
-        run: go test ./web/service -run '^Test(ParseNetworkPolicyRules|ParseNetworkRoutes|SummarizeNetworkFirewall)
-        continue-on-error: true
-        env:
-          CGO_ENABLED: '1'
-        run: go test ./...
- -count=1
+        run: go test ./web/service -run '^Test(ParseNetworkPolicyRules|ParseNetworkRoutes|SummarizeNetworkFirewall)$' -count=1
 
       - name: Run Go tests (diagnostic until inherited failures are classified)
         continue-on-error: true
