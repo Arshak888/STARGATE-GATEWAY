@@ -211,3 +211,26 @@ func TestNetworkFirewallHasMarkIgnoresOnlyBlockedEvidence(t *testing.T) {
 	reachable.MarkEvidence = append(reachable.MarkEvidence,NetworkFirewallMarkEvidence{Kind:"assignment",Value:"0x21",Reachability:"reachable-from-hook",RuleReachability:"reachable-in-chain"})
 	if !networkFirewallHasMark(reachable,"0x21") { t.Fatal("reachable assignment was ignored because another assignment was blocked") }
 }
+
+
+func TestIPTablesGotoTransfersReachabilityAndBlocksCallerRemainder(t *testing.T) {
+	raw := "*mangle\n:PREROUTING ACCEPT [0:0]\n:MARK_IN - [0:0]\n-A PREROUTING -g MARK_IN\n-A PREROUTING -j MARK --set-mark 0x31\n-A MARK_IN -j MARK --set-mark 0x32\nCOMMIT\n"
+	got := extractNetworkFirewallMarkProvenance(raw,"iptables")
+	if len(got)!=2 { t.Fatalf("got %d mark records: %#v",len(got),got) }
+	if got[0].Value!="0x31" || got[0].Reachability!="blocked-in-chain" || got[0].BlockedBy!="GOTO" { t.Fatalf("caller remainder after goto should be blocked: %#v",got[0]) }
+	if got[1].Value!="0x32" || got[1].Reachability!="reachable-from-hook" || !containsNetworkString(got[1].ReachableHooks,"prerouting") { t.Fatalf("goto target should inherit hook reachability: %#v",got[1]) }
+}
+
+func TestNFTGotoTransfersReachabilityAndBlocksCallerRemainder(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"marks"}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"goto":{"target":"marks"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":49}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"marks","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":50}}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw,"nftables")
+	if len(got)!=2 { t.Fatalf("got %d mark records: %#v",len(got),got) }
+	if got[0].Value!="49" || got[0].Reachability!="blocked-in-chain" || got[0].BlockedBy!="GOTO" { t.Fatalf("nft caller remainder after goto should be blocked: %#v",got[0]) }
+	if got[1].Value!="50" || got[1].Reachability!="reachable-from-hook" || !containsNetworkString(got[1].ReachableHooks,"prerouting") { t.Fatalf("nft goto target should inherit hook reachability: %#v",got[1]) }
+}
