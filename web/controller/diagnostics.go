@@ -21,6 +21,7 @@ func NewDiagnosticsController(g *gin.RouterGroup) *DiagnosticsController {
 	g.POST("/run", a.run)
 	g.POST("/audit", a.audit)
 	g.POST("/deep-audit", a.deepAudit)
+	g.POST("/service-health", a.serviceHealth)
 	return a
 }
 
@@ -92,6 +93,24 @@ func (a *DiagnosticsController) deepAudit(c *gin.Context) {
 			c.JSON(http.StatusGatewayTimeout, gin.H{"success": false, "msg": "Deep VPS audit timed out"})
 		} else {
 			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Deep VPS audit could not be completed"})
+		}
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	jsonObj(c, report, nil)
+}
+
+func (a *DiagnosticsController) serviceHealth(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
+	defer cancel()
+	report, err := (service.ServiceHealthService{}).Run(ctx)
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			c.JSON(http.StatusRequestTimeout, gin.H{"success": false, "msg": "Service health inspection was canceled"})
+		} else if errors.Is(err, context.DeadlineExceeded) {
+			c.JSON(http.StatusGatewayTimeout, gin.H{"success": false, "msg": "Service health inspection timed out"})
+		} else {
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Service health inspection could not be completed"})
 		}
 		return
 	}
