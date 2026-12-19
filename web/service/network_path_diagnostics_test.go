@@ -234,3 +234,43 @@ func TestNFTGotoTransfersReachabilityAndBlocksCallerRemainder(t *testing.T) {
 	if got[0].Value!="49" || got[0].Reachability!="blocked-in-chain" || got[0].BlockedBy!="GOTO" { t.Fatalf("nft caller remainder after goto should be blocked: %#v",got[0]) }
 	if got[1].Value!="50" || got[1].Reachability!="reachable-from-hook" || !containsNetworkString(got[1].ReachableHooks,"prerouting") { t.Fatalf("nft goto target should inherit hook reachability: %#v",got[1]) }
 }
+
+
+func TestNFTMarkHookPriorityContextPropagatesToCustomChain(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre_early","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"pre_late","hook":"prerouting","prio":-100}},
+		{"chain":{"family":"inet","table":"mangle","name":"shared_marks"}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre_early","expr":[{"jump":{"target":"shared_marks"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"shared_marks","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":65}}]}}
+	]}`
+	got:=extractNetworkFirewallMarkProvenance(raw,"nftables")
+	if len(got)!=1 { t.Fatalf("got %d records: %#v",len(got),got) }
+	e:=got[0]
+	if e.Hook!="prerouting" || e.HookBaseChain!="inet/mangle/pre_early" || e.HookPriority!="-150" || e.HookPriorityOrder!="unique-priority" {
+		t.Fatalf("custom chain lost originating hook priority: %#v",e)
+	}
+}
+
+func TestNFTMarkHookPriorityReportsSamePriorityAmbiguity(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre_a","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"pre_b","hook":"prerouting","prio":-150}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre_a","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":66}}]}}
+	]}`
+	got:=extractNetworkFirewallMarkProvenance(raw,"nftables")
+	if len(got)!=1 || got[0].HookPriorityOrder!="shared-priority-order-undefined" || !containsNetworkString(got[0].HookPriorityPeers,"inet/mangle/pre_b") {
+		t.Fatalf("same-priority base chain ambiguity not reported: %#v",got)
+	}
+}
+
+func TestNFTMarkHookPriorityUnavailableIsExplicit(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre","hook":"prerouting"}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":67}}]}}
+	]}`
+	got:=extractNetworkFirewallMarkProvenance(raw,"nftables")
+	if len(got)!=1 || got[0].HookPriorityOrder!="priority-unavailable" {
+		t.Fatalf("missing priority was not represented explicitly: %#v",got)
+	}
+}
