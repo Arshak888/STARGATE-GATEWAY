@@ -78,10 +78,7 @@ func (s *LiveNetworkIntelligenceService) Capture(ctx context.Context) (*LiveNetw
 		snapshot.Changes = compareLiveNetworkState(s.state, state)
 	}
 	s.state = state
-	s.history = append(s.history, *snapshot)
-	if len(s.history) > liveNetworkHistoryLimit {
-		s.history = append([]LiveNetworkSnapshot(nil), s.history[len(s.history)-liveNetworkHistoryLimit:]...)
-	}
+	s.history = appendLiveNetworkHistory(s.history, *snapshot)
 	return snapshot, nil
 }
 
@@ -98,6 +95,14 @@ func (s *LiveNetworkIntelligenceService) History() []LiveNetworkSnapshot {
 		out[i].Warnings = append([]string(nil), out[i].Warnings...)
 	}
 	return out
+}
+
+func appendLiveNetworkHistory(history []LiveNetworkSnapshot, snapshot LiveNetworkSnapshot) []LiveNetworkSnapshot {
+	history = append(history, snapshot)
+	if len(history) > liveNetworkHistoryLimit {
+		history = append([]LiveNetworkSnapshot(nil), history[len(history)-liveNetworkHistoryLimit:]...)
+	}
+	return history
 }
 
 func CaptureLiveNetworkSnapshot(ctx context.Context) (*LiveNetworkSnapshot, error) {
