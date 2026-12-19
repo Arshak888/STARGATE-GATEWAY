@@ -85,6 +85,7 @@ func (NetworkPathDiagnosticsService) Run(ctx context.Context) (*NetworkPathRepor
 	r.TunnelTopology = topology
 	r.Warnings = append(r.Warnings, topologyWarnings...)
 	r.Correlations = correlateNetworkPath(r.PolicyRules, r.Routes, r.Firewall, r.TunnelTopology)
+	r.Correlations = append(r.Correlations, analyzeNetworkConflicts(r.PolicyRules, r.Routes, r.TunnelTopology)...)
 	if len(r.Warnings)==0 { r.Status="inspected" }
 	return r,nil
 }
