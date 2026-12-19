@@ -90,3 +90,35 @@ func TestSummarizeNetworkFirewallSeparatesMarkAssignmentsAndMatches(t *testing.T
 		t.Fatalf("unexpected nftables match conditions: %#v", nft.MarkMatches)
 	}
 }
+
+
+func TestExtractNetworkFirewallMarkProvenancePreservesChainOrder(t *testing.T) {
+	raw := "*mangle\n:PREROUTING ACCEPT [0:0]\n-A PREROUTING -p tcp -j MARK --set-mark 0x1\n-A PREROUTING -m mark --mark 0x1 -j ACCEPT\n-A OUTPUT -j MARK --set-mark 0x2\nCOMMIT\n"
+	got := extractNetworkFirewallMarkProvenance(raw, "iptables")
+	if len(got) != 3 {
+		t.Fatalf("got %d provenance records, want 3: %#v", len(got), got)
+	}
+	if got[0].Kind != "assignment" || got[0].Chain != "PREROUTING" || got[0].RuleIndex != 1 || got[0].Assessment != "prerouting-candidate" {
+		t.Fatalf("unexpected first rule provenance: %#v", got[0])
+	}
+	if got[1].Kind != "match" || got[1].RuleIndex != 2 || got[1].Assessment != "prerouting-candidate" {
+		t.Fatalf("unexpected second rule provenance: %#v", got[1])
+	}
+	if got[2].Chain != "OUTPUT" || got[2].Assessment != "local-output-candidate" {
+		t.Fatalf("unexpected OUTPUT provenance: %#v", got[2])
+	}
+}
+
+func TestExtractNetworkNFTMarkProvenanceIncludesHookMetadata(t *testing.T) {
+	raw := `{"nftables":[{"chain":{"family":"inet","table":"mangle","name":"preroute","type":"filter","hook":"prerouting","prio":-150}},{"rule":{"family":"inet","table":"mangle","chain":"preroute","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":1}}]}},{"rule":{"family":"inet","table":"mangle","chain":"preroute","expr":[{"match":{"op":"==","left":{"meta":{"key":"mark"}},"right":1}}]}}]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 2 {
+		t.Fatalf("got %d provenance records, want 2: %#v", len(got), got)
+	}
+	if got[0].Kind != "assignment" || got[0].RuleIndex != 1 || got[0].Hook != "prerouting" || got[0].HookPriority != "-150" || got[0].Assessment != "prerouting-candidate" {
+		t.Fatalf("unexpected nft assignment provenance: %#v", got[0])
+	}
+	if got[1].Kind != "match" || got[1].RuleIndex != 2 {
+		t.Fatalf("unexpected nft match provenance: %#v", got[1])
+	}
+}
