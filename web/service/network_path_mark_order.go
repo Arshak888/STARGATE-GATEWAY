@@ -181,7 +181,6 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 			}
 		}
 		if blockedAt[key]==0 { if verdict:=unconditionalNFTVerdict(exprs); verdict!="" { blockedAt[key]=indices[key]; blockedBy[key]=verdict } }
-		}
 	}
 	hooks:=map[string][]string{}
 	for key,info:=range chains {
