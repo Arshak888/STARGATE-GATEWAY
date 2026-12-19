@@ -49,6 +49,19 @@ func (DependencyDiagnosticsService) Run(ctx context.Context) (*DependencyDiagnos
 			"This inspection does not validate package versions, feature bundles, service-manager units, remote reachability or protocol handshakes.",
 		},
 	}
+	for _, name := range globalModules {
+		if err := ctx.Err(); err != nil { return nil, err }
+		available := moduleAvailable(name)
+		check := DependencyCheck{Core:"global", Kind:"kernel_module", Name:name, Required:true, Available:available}
+		if available {
+			check.Severity = "ok"
+			check.Detail = "Global kernel prerequisite is loaded, built in, or resolvable by modprobe dry-run."
+		} else {
+			check.Severity = "critical"
+			check.Detail = "Global kernel prerequisite is unavailable according to the read-only module probe."
+		}
+		appendDependencyCheck(report, check)
+	}
 	for _, state := range states {
 		if err := ctx.Err(); err != nil { return nil, err }
 		spec := coreSpecFor(state.Name)
