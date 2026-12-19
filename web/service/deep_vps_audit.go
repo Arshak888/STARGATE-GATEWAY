@@ -32,6 +32,7 @@ type DeepAuditInboundCheck struct {
 	Tag string `json:"tag"`
 	Protocol string `json:"protocol"`
 	Port int `json:"port"`
+	Transport string `json:"transport"`
 	Enabled bool `json:"enabled"`
 	Listening bool `json:"listening"`
 	Status string `json:"status"`
@@ -53,29 +54,36 @@ func RunDeepVPSAudit(ctx context.Context) (*DeepVPSAuditReport, error) {
 	report := &DeepVPSAuditReport{GeneratedAtUTC: time.Now().UTC(), TLSChecks: []DeepAuditTLSCheck{}, InboundChecks: []DeepAuditInboundCheck{}, PortConflicts: []string{}, Warnings: []string{}}
 	if runtime.GOOS != "linux" { report.Warnings = append(report.Warnings, "Socket-listener comparison is only available on Linux.") }
 	tcpPorts := map[int]bool{}
+	udpPorts := map[int]bool{}
 	if runtime.GOOS == "linux" {
 		for _, p := range readAuditListenPorts("/proc/net/tcp", true) { tcpPorts[p] = true }
 		for _, p := range readAuditListenPorts("/proc/net/tcp6", true) { tcpPorts[p] = true }
+		for _, p := range readAuditListenPorts("/proc/net/udp", false) { udpPorts[p] = true }
+		for _, p := range readAuditListenPorts("/proc/net/udp6", false) { udpPorts[p] = true }
 	}
 	var inbounds []model.Inbound
 	if err := database.GetDB().WithContext(ctx).Find(&inbounds).Error; err != nil { return nil, fmt.Errorf("load inbound records: %w", err) }
-	owners := map[int][]string{}
+	owners := map[string][]string{}
 	for _, in := range inbounds {
 		if err := ctx.Err(); err != nil { return nil, err }
 		if !in.Enable || in.Port < 1 || in.Port > 65535 { continue }
 		label := in.Tag
 		if label == "" { label = fmt.Sprintf("inbound-%d", in.Id) }
-		owners[in.Port] = append(owners[in.Port], label)
-		check := DeepAuditInboundCheck{InboundID:in.Id, Tag:in.Tag, Protocol:string(in.Protocol), Port:in.Port, Enabled:true, Listening:tcpPorts[in.Port], Status:"listening"}
+		transport := inboundTransport(in.StreamSettings)
+		conflictKey := fmt.Sprintf("%s/%d", transport, in.Port)
+		owners[conflictKey] = append(owners[conflictKey], label)
+		listening := tcpPorts[in.Port]
+		if transport == "udp" { listening = udpPorts[in.Port] }
+		check := DeepAuditInboundCheck{InboundID:in.Id, Tag:in.Tag, Protocol:string(in.Protocol), Port:in.Port, Transport:transport, Enabled:true, Listening:listening, Status:"listening"}
 		if !check.Listening {
 			check.Status = "not-detected"
-			check.Detail = "The configured TCP port was not found in the kernel TCP LISTEN table. UDP and non-kernel-managed listeners are not assessed here."
+			check.Detail = "The configured port was not found in the kernel "+strings.ToUpper(transport)+" socket table. Listener ownership is not inferred.""
 		}
 		report.InboundChecks = append(report.InboundChecks, check)
 		report.TLSChecks = append(report.TLSChecks, inspectInboundTLS(in)...)
 	}
 	for port, tags := range owners {
-		if len(tags) > 1 { report.PortConflicts = append(report.PortConflicts, fmt.Sprintf("TCP/port %d is configured by multiple enabled inbounds: %v", port, tags)) }
+		if len(tags) > 1 { report.PortConflicts = append(report.PortConflicts, fmt.Sprintf("%s is configured by multiple enabled inbounds: %v", port, tags)) }
 	}
 	sort.Strings(report.PortConflicts)
 	return report, nil
@@ -109,4 +117,15 @@ func inspectInboundTLS(in model.Inbound) []DeepAuditTLSCheck {
 		out = append(out, check)
 	}
 	return out
+}
+
+func inboundTransport(raw string) string {
+	var settings struct { Network string `json:"network"` }
+	if json.Unmarshal([]byte(raw), &settings) == nil {
+		switch settings.Network {
+		case "kcp", "mkcp", "quic":
+			return "udp"
+		}
+	}
+	return "tcp"
 }
