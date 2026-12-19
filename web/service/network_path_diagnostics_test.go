@@ -247,7 +247,7 @@ func TestNFTMarkHookPriorityContextPropagatesToCustomChain(t *testing.T) {
 	got:=extractNetworkFirewallMarkProvenance(raw,"nftables")
 	if len(got)!=1 { t.Fatalf("got %d records: %#v",len(got),got) }
 	e:=got[0]
-	if e.Hook!="prerouting" || e.HookBaseChain!="inet/mangle/pre_early" || e.HookPriority!="-150" || e.HookPriorityOrder!="unique-priority" {
+	if e.Hook!="prerouting" || e.HookBaseChain!="inet/mangle/pre_early" || e.HookPriority!="-150" || e.HookPriorityOrder!="unique-priority" || !containsNetworkString(e.HookLaterChains,"inet/mangle/pre_late") {
 		t.Fatalf("custom chain lost originating hook priority: %#v",e)
 	}
 }
