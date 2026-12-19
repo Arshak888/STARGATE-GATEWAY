@@ -115,6 +115,13 @@ func assessNetworkTunnelHealth(topology []NetworkTunnelNode, interfaces map[stri
 
 		localReady := false
 		if node.Interface != "" {
+			if interfaces == nil {
+				result.Status = "interface-state-unavailable"
+				result.LinkState = "unknown"
+				result.Detail = "The operating system did not provide an interface inventory; presence and carrier state cannot be determined."
+				observations[tag] = result
+				return result
+			}
 			observation, exists := interfaces[node.Interface]
 			if !exists || !observation.Exists {
 				result.Status = "interface-missing"
