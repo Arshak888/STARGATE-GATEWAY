@@ -277,6 +277,50 @@ func TestNFTMarkHookPriorityUnavailableIsExplicit(t *testing.T) {
 }
 
 
+func TestIPTablesJumpToTerminalChainBlocksCallerRemainder(t *testing.T) {
+	raw := "*mangle\n:PREROUTING ACCEPT [0:0]\n:STOP - [0:0]\n-A PREROUTING -j STOP\n-A PREROUTING -j MARK --set-mark 0x41\n-A STOP -j ACCEPT\nCOMMIT\n"
+	got := extractNetworkFirewallMarkProvenance(raw, "iptables")
+	if len(got) != 1 || got[0].Value != "0x41" || got[0].Reachability != "blocked-in-chain" || !strings.Contains(got[0].BlockedBy, "STOP -> ACCEPT") {
+		t.Fatalf("jump to terminal custom chain did not block caller continuation: %#v", got)
+	}
+}
+
+func TestIPTablesJumpToReturningChainKeepsCallerReachable(t *testing.T) {
+	raw := "*mangle\n:PREROUTING ACCEPT [0:0]\n:RETURNING - [0:0]\n-A PREROUTING -j RETURNING\n-A PREROUTING -j MARK --set-mark 0x42\n-A RETURNING -j RETURN\nCOMMIT\n"
+	got := extractNetworkFirewallMarkProvenance(raw, "iptables")
+	if len(got) != 1 || got[0].Value != "0x42" || got[0].Reachability != "reachable-from-hook" {
+		t.Fatalf("returning custom chain incorrectly blocked caller continuation: %#v", got)
+	}
+}
+
+func TestNFTJumpToTerminalChainBlocksCallerRemainder(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"stop"}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"jump":{"target":"stop"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":67}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"stop","expr":[{"accept":null}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || got[0].Value != "67" || got[0].Reachability != "blocked-in-chain" || !strings.Contains(got[0].BlockedBy, "stop -> ACCEPT") {
+		t.Fatalf("nft jump to terminal custom chain did not block caller continuation: %#v", got)
+	}
+}
+
+func TestNFTJumpToReturningChainKeepsCallerReachable(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"returning"}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"jump":{"target":"returning"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":68}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"returning","expr":[{"return":null}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || got[0].Value != "68" || got[0].Reachability != "reachable-from-hook" {
+		t.Fatalf("nft returning custom chain incorrectly blocked caller continuation: %#v", got)
+	}
+}
+
 func TestNFTOutputRouteChainIsRerouteCandidate(t *testing.T) {
 	raw := `{"nftables":[
 		{"chain":{"family":"inet","table":"mangle","name":"out_route","type":"route","hook":"output","prio":-150}},
