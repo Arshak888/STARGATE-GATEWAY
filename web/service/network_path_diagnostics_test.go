@@ -21,3 +21,29 @@ func TestSummarizeNetworkFirewall(t *testing.T) {
 	got:=summarizeNetworkFirewall(raw,"iptables")
 	if got.TProxyRules==0 || got.NATRules==0 || got.MarkRules==0 || got.Chains!=1 { t.Fatalf("unexpected summary: %#v",got) }
 }
+
+func TestBoundedNetworkOutputEnforcesLimitDuringWrite(t *testing.T) {
+	output := &boundedNetworkOutput{limit: 8}
+	if n, err := output.Write([]byte("1234")); err != nil || n != 4 {
+		t.Fatalf("first write = (%d, %v), want (4, nil)", n, err)
+	}
+	if n, err := output.Write([]byte("567890")); err != errNetworkCommandOutputLimit || n != 4 {
+		t.Fatalf("overflow write = (%d, %v), want (4, output limit error)", n, err)
+	}
+	if got := output.String(); got != "12345678" {
+		t.Fatalf("buffer = %q, want exactly 8 bytes", got)
+	}
+	if !output.exceeded {
+		t.Fatal("overflow was not recorded")
+	}
+}
+
+func TestBoundedNetworkOutputAllowsExactLimit(t *testing.T) {
+	output := &boundedNetworkOutput{limit: 4}
+	if n, err := output.Write([]byte("1234")); err != nil || n != 4 {
+		t.Fatalf("exact-limit write = (%d, %v), want (4, nil)", n, err)
+	}
+	if output.exceeded {
+		t.Fatal("exact-limit output was incorrectly marked as overflow")
+	}
+}
