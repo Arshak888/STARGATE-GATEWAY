@@ -77,9 +77,9 @@
     </div>
     <div class="audit-panel" style="margin-top:12px" v-if="deepReport">
       <h3>Inbound listener consistency</h3>
-      <p class="audit-muted">Compares enabled Xray inbound TCP ports from the database with kernel TCP LISTEN sockets. A missing listener is a diagnostic signal, not proof of failure; UDP and external service ownership are not inferred.</p>
+      <p class="audit-muted">Compares enabled Xray inbound TCP/UDP ports from the database with kernel socket tables. A missing listener is a diagnostic signal, not proof of failure; process ownership is not inferred.</p>
       <div v-for="item in deepReport.inboundChecks" :key="item.inboundId" style="padding:9px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
-        <strong>[[ item.tag || ('Inbound #' + item.inboundId) ]] — TCP/[[ item.port ]] — [[ item.status ]]</strong>
+        <strong>[[ item.tag || ('Inbound #' + item.inboundId) ]] — [[ item.transport.toUpperCase() ]]/[[ item.port ]] — [[ item.status ]]</strong>
         <div class="audit-muted">[[ item.protocol ]] · [[ item.detail || 'Configured port detected in TCP LISTEN table.' ]]</div>
       </div>
       <p v-if="!deepReport.inboundChecks.length" class="audit-muted">No enabled Xray inbounds with a valid port were found.</p>
