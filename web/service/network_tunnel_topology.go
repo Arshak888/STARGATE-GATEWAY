@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -92,4 +91,3 @@ func parseNetworkOutboundDependency(raw map[string]any) string {
 	return ""
 }
 
-var _ = json.Valid
