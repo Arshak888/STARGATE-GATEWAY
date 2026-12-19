@@ -41,18 +41,27 @@ type liveNetworkState struct {
 }
 
 type LiveNetworkIntelligenceService struct {
-	mu      sync.RWMutex
-	state   *liveNetworkState
-	history []LiveNetworkSnapshot
+	mu          sync.RWMutex
+	captureGate chan struct{}
+	state       *liveNetworkState
+	history     []LiveNetworkSnapshot
 }
 
 const LiveNetworkHistoryLimit = 24
 
-var liveNetworkIntelligence = &LiveNetworkIntelligenceService{}
+var liveNetworkIntelligence = &LiveNetworkIntelligenceService{captureGate: make(chan struct{}, 1)}
 
 // Capture collects a read-only network snapshot and retains a bounded history
 // in process memory. It never writes host configuration or persists raw state.
 func (s *LiveNetworkIntelligenceService) Capture(ctx context.Context) (*LiveNetworkSnapshot, error) {
+	if s.captureGate != nil {
+		select {
+		case s.captureGate <- struct{}{}:
+			defer func() { <-s.captureGate }()
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	report, err := (NetworkPathDiagnosticsService{}).Run(ctx)
 	if err != nil {
 		return nil, err
