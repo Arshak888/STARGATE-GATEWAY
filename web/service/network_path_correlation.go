@@ -16,7 +16,14 @@ type NetworkPathCorrelation struct {
 func networkFirewallHasMark(firewall NetworkPathFirewall, policyMark string) bool {
 	target := normalizePolicyMark(policyMark)
 	for _, observed := range firewall.MarkAssignments {
-		if normalizePolicyMark(observed) == target { return true }
+		if normalizePolicyMark(observed) != target { continue }
+		evidenceFound, usableEvidence := false, false
+		for _, evidence := range firewall.MarkEvidence {
+			if evidence.Kind != "assignment" || normalizePolicyMark(evidence.Value) != target { continue }
+			evidenceFound = true
+			if evidence.Reachability != "blocked-in-chain" && evidence.RuleReachability != "blocked-by-unconditional-verdict" { usableEvidence = true }
+		}
+		if !evidenceFound || usableEvidence { return true }
 	}
 	return false
 }
