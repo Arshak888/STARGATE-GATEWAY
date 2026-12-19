@@ -19,6 +19,32 @@ func TestAnalyzeNetworkConflictsDetectsPriorityAndMarkTableConflict(t *testing.T
 	}
 }
 
+func TestAnalyzeNetworkConflictsHaveDeterministicOrder(t *testing.T) {
+	rules := []NetworkPathRule{
+		{Priority: "200", Table: "200", FirewallMark: "0x2"},
+		{Priority: "100", Table: "100", FirewallMark: "0x1"},
+		{Priority: "200", Table: "300", FirewallMark: "0x2"},
+		{Priority: "100", Table: "400", FirewallMark: "0x1"},
+	}
+	want := []string{
+		"Conflicting policy priority 100",
+		"Conflicting policy priority 200",
+		"Mark routes to multiple tables 0x1/0xffffffffffffffff",
+		"Mark routes to multiple tables 0x2/0xffffffffffffffff",
+	}
+	for i := 0; i < 20; i++ {
+		got := analyzeNetworkConflicts(rules, nil, nil)
+		if len(got) != len(want) {
+			t.Fatalf("iteration %d: got %d findings, want %d: %#v", i, len(got), len(want), got)
+		}
+		for j := range want {
+			if got[j].Subject != want[j] {
+				t.Fatalf("iteration %d finding %d = %q, want %q", i, j, got[j].Subject, want[j])
+			}
+		}
+	}
+}
+
 func TestAnalyzeNetworkConflictsFlagsPotentialTunnelBypass(t *testing.T) {
 	routes := []NetworkPathRoute{{Destination:"default", Table:"main", Device:"eth0"}}
 	topology := []NetworkTunnelNode{{Tag:"vpn", Interface:"wg0", Enabled:true}}
