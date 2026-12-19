@@ -26,6 +26,7 @@ func NewDiagnosticsController(g *gin.RouterGroup) *DiagnosticsController {
 	g.POST("/dependencies", a.dependencies)
 	g.POST("/protocol-readiness", a.protocolReadiness)
 	g.POST("/network-path", a.networkPath)
+	g.GET("/live-network", a.liveNetwork)
 	return a
 }
 
@@ -188,4 +189,12 @@ func (a *DiagnosticsController) networkPath(c *gin.Context) {
 	}
 	c.Header("Cache-Control", "no-store")
 	jsonObj(c, report, nil)
+}
+
+func (a *DiagnosticsController) liveNetwork(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	jsonObj(c, gin.H{
+		"history": service.GetLiveNetworkHistory(),
+		"retention": service.LiveNetworkHistoryLimit(),
+	}, nil)
 }
