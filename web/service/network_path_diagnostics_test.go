@@ -51,7 +51,7 @@ func TestBoundedNetworkOutputAllowsExactLimit(t *testing.T) {
 func TestSummarizeNetworkFirewallExtractsMarks(t *testing.T) {
 	raw := "*mangle\n-A PREROUTING -m mark --mark 0x1/0xff -j ACCEPT\n-A OUTPUT -j MARK --set-mark 0x42\nCOMMIT\n"
 	got := summarizeNetworkFirewall(raw, "iptables")
-	if len(got.MarkValues) != 2 || !networkFirewallHasMark(got, "0x1/0xff") || !networkFirewallHasMark(got, "0x42") {
+	if len(got.MarkValues) != 2 || networkFirewallHasMark(got, "0x1/0xff") || !networkFirewallHasMark(got, "0x42") || len(got.MarkMatches) != 1 || got.MarkMatches[0] != "0x1/0xff" {
 		t.Fatalf("unexpected extracted firewall marks: %#v", got.MarkValues)
 	}
 	if networkFirewallHasMark(got, "0x2/0xff") {
@@ -60,7 +60,7 @@ func TestSummarizeNetworkFirewallExtractsMarks(t *testing.T) {
 
 	nftJSON := `{"nftables":[{"rule":{"expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":1}},{"match":{"op":"==","left":{"ct":{"key":"mark"}},"right":66}}]}}]}`
 	nft := summarizeNetworkFirewall(nftJSON, "nftables")
-	if !networkFirewallHasMark(nft, "1") || !networkFirewallHasMark(nft, "66") {
+	if !networkFirewallHasMark(nft, "1") || len(nft.MarkMatches) != 1 || nft.MarkMatches[0] != "66" {
 		t.Fatalf("nftables JSON marks were not extracted: %#v", nft.MarkValues)
 	}
 
