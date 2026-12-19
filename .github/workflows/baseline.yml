@@ -62,6 +62,11 @@ jobs:
           CGO_ENABLED: '1'
         run: go test ./web/service -run '^TestVPSAudit' -count=1
 
+      - name: Run deep VPS audit unit tests
+        env:
+          CGO_ENABLED: '1'
+        run: go test ./web/service -run '^TestInspectInboundTLS' -count=1
+
       - name: Run Go tests (diagnostic until inherited failures are classified)
         continue-on-error: true
         env:
