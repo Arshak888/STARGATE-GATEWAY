@@ -175,7 +175,7 @@
         <div class="audit-panel"><strong>Match conditions</strong><div class="audit-muted">[[ (networkPathReport.firewall.markMatches || []).join(', ') || 'None detected' ]]</div></div>
       </div>
       <h4>Mark rule position and hook context</h4>
-      <p class="audit-muted">Rule indexes are local to each firewall chain. Jump/Goto references are followed structurally from inspected PREROUTING and OUTPUT base chains into custom chains. Reachability follows configured jumps and gotos and excludes rules after unconditional terminal verdicts. Conditional verdicts remain possible branches; this does not prove rule conditions or packet traversal.</p>
+      <p class="audit-muted">Rule indexes are local to each firewall chain. Jump/Goto references are followed structurally from inspected PREROUTING and OUTPUT base chains into custom chains. Unconditional ACCEPT/DROP/REJECT in a jumped chain blocks the caller's later rules; RETURN resumes the caller, while GOTO transfers control without resuming it. Rules after unconditional terminal verdicts are excluded. Conditional verdicts remain possible branches; this does not prove rule conditions or packet traversal.</p>
       <div v-if="(networkPathReport.firewall.markEvidence || []).length">
         <div v-for="(item,index) in networkPathReport.firewall.markEvidence" :key="index" class="audit-muted" style="padding:6px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
           <strong>[[ item.kind ]] [[ item.value ]]</strong> · [[ item.backend ]] · [[ item.table || 'table unknown' ]]/[[ item.chain || 'chain unknown' ]] · rule # [[ item.ruleIndex ]]
