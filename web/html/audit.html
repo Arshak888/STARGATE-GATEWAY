@@ -31,6 +31,33 @@
       </div>
     </div>
   </a-col>
+  <a-col :span="24">
+    <div class="audit-panel">
+      <div class="audit-actions">
+        <h3 style="margin:0;flex:1">Live Network Intelligence</h3>
+        <a-button icon="reload" :loading="liveNetworkRunning" :disabled="liveNetworkRunning" @click="loadLiveNetworkHistory">Refresh timeline</a-button>
+      </div>
+      <p class="audit-muted">In-process, read-only snapshots every 60 seconds. Tracks interface, policy-rule, route and configured tunnel-topology changes. History is kept in memory only and resets when the panel process restarts.</p>
+      <a-alert v-if="liveNetworkError" type="error" show-icon :message="liveNetworkError" />
+      <div v-if="liveNetworkHistory.length">
+        <div class="audit-grid" style="margin-top:12px">
+          <div class="audit-panel"><div class="audit-muted">Latest sample</div><strong>[[ new Date(liveNetworkHistory[liveNetworkHistory.length-1].generatedAtUtc).toLocaleString() ]]</strong></div>
+          <div class="audit-panel"><div class="audit-muted">Interfaces up</div><strong>[[ liveNetworkHistory[liveNetworkHistory.length-1].upInterfaces.length ]] / [[ liveNetworkHistory[liveNetworkHistory.length-1].interfaceCount ]]</strong></div>
+          <div class="audit-panel"><div class="audit-muted">Routes / policy rules</div><strong>[[ liveNetworkHistory[liveNetworkHistory.length-1].routeCount ]] / [[ liveNetworkHistory[liveNetworkHistory.length-1].policyRuleCount ]]</strong></div>
+          <div class="audit-panel"><div class="audit-muted">Configured tunnels</div><strong>[[ liveNetworkHistory[liveNetworkHistory.length-1].tunnelCount ]]</strong></div>
+          <div class="audit-panel"><div class="audit-muted">Collection warnings</div><strong>[[ liveNetworkHistory[liveNetworkHistory.length-1].warningCount ]]</strong></div>
+        </div>
+        <h4>Recent network changes</h4>
+        <div v-for="(sample,index) in liveNetworkHistory.slice().reverse().slice(0,8)" :key="sample.generatedAtUtc" style="padding:9px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
+          <strong>[[ new Date(sample.generatedAtUtc).toLocaleString() ]] · [[ sample.status ]]</strong>
+          <ul class="audit-list"><li v-for="change in sample.changes">[[ change ]]</li></ul>
+          <div v-for="item in sample.correlations" class="audit-muted">[[ item.severity.toUpperCase() ]] — [[ item.subject ]]</div>
+          <div v-for="warning in sample.warnings" class="audit-muted">Warning: [[ warning ]]</div>
+        </div>
+      </div>
+      <p v-else class="audit-muted">No snapshots have been collected yet. The first sample is scheduled shortly after panel startup.</p>
+    </div>
+  </a-col>
   <a-col :span="24" v-if="error"><a-alert type="error" show-icon :message="error" /></a-col>
   <a-col :span="24" v-if="healthError"><a-alert type="error" show-icon :message="healthError" /></a-col>
   <a-col :span="24" v-if="healthReport">
@@ -246,8 +273,21 @@
 <script>
   new Vue({
     el:'#app',
-    data:{pageTitle:'VPS audit',pageClass:'audit-page',running:false,report:null,error:'',deepRunning:false,deepReport:null,healthRunning:false,healthReport:null,healthError:'',runtimeRunning:false,runtimeReport:null,runtimeError:'',dependencyRunning:false,dependencyReport:null,dependencyError:'',readinessRunning:false,readinessReport:null,readinessError:'',networkPathRunning:false,networkPathReport:null,networkPathError:''},
+    data:{pageTitle:'VPS audit',pageClass:'audit-page',running:false,report:null,error:'',deepRunning:false,deepReport:null,healthRunning:false,healthReport:null,healthError:'',runtimeRunning:false,runtimeReport:null,runtimeError:'',dependencyRunning:false,dependencyReport:null,dependencyError:'',readinessRunning:false,readinessReport:null,readinessError:'',networkPathRunning:false,networkPathReport:null,networkPathError:'',liveNetworkRunning:false,liveNetworkHistory:[],liveNetworkError:''},
+    mounted(){ this.loadLiveNetworkHistory(); },
     methods:{
+      async loadLiveNetworkHistory(){
+        this.liveNetworkRunning=true; this.liveNetworkError='';
+        try{
+          const response=await axios.get(basePath+'panel/api/diagnostics/live-network',{timeout:10000});
+          const payload=response.data||{};
+          if(payload.success===false) throw new Error(payload.msg||'Live network history failed');
+          const result=payload.obj||payload.data||payload;
+          this.liveNetworkHistory=result.history||[];
+        }catch(err){
+          this.liveNetworkError=(err.response&&err.response.data&&err.response.data.msg)||err.message||'Live network history failed';
+        }finally{this.liveNetworkRunning=false;}
+      },
       async runAudit(){
         this.running=true; this.error=''; this.report=null;
         try{
