@@ -13,6 +13,14 @@ type NetworkPathCorrelation struct {
 	Detail string `json:"detail"`
 }
 
+func networkFirewallHasMark(firewall NetworkPathFirewall, policyMark string) bool {
+	target := normalizePolicyMark(policyMark)
+	for _, observed := range firewall.MarkValues {
+		if normalizePolicyMark(observed) == target { return true }
+	}
+	return false
+}
+
 func correlateNetworkPath(rules []NetworkPathRule, routes []NetworkPathRoute, firewall NetworkPathFirewall, topology []NetworkTunnelNode) []NetworkPathCorrelation {
 	out := []NetworkPathCorrelation{}
 	routeTables := map[string]bool{}
@@ -30,8 +38,8 @@ func correlateNetworkPath(rules []NetworkPathRule, routes []NetworkPathRoute, fi
 		if table != "" && table != "main" && table != "local" && table != "default" && !routeTables[table] {
 			out = append(out, NetworkPathCorrelation{Severity:"warning", Subject:"Policy table " + rule.Table, Detail:fmt.Sprintf("Policy rule priority %s references a table for which no route was returned. The table may be empty, hidden by permissions, or represented under another name.", rule.Priority)})
 		}
-		if rule.FirewallMark != "" && firewall.MarkRules == 0 {
-			out = append(out, NetworkPathCorrelation{Severity:"warning", Subject:"Firewall mark " + rule.FirewallMark, Detail:fmt.Sprintf("Policy rule priority %s uses a fwmark, but no matching mark-rule signature was detected in the inspected firewall backend.", rule.Priority)})
+		if rule.FirewallMark != "" && !networkFirewallHasMark(firewall, rule.FirewallMark) {
+			out = append(out, NetworkPathCorrelation{Severity:"warning", Subject:"Firewall mark " + rule.FirewallMark, Detail:fmt.Sprintf("Policy rule priority %s uses this fwmark, but the inspected firewall did not expose the same mark value. A mark may be assigned by another backend, namespace, or mechanism not visible to this inspection.", rule.Priority)})
 		}
 	}
 	for _, node := range topology {
