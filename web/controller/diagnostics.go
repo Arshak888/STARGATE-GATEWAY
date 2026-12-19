@@ -195,6 +195,6 @@ func (a *DiagnosticsController) liveNetwork(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	jsonObj(c, gin.H{
 		"history": service.GetLiveNetworkHistory(),
-		"retention": service.LiveNetworkHistoryLimit(),
+		"retention": service.LiveNetworkHistoryLimit,
 	}, nil)
 }
