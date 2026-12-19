@@ -26,7 +26,9 @@ type LiveNetworkSnapshot struct {
 	UpInterfaces   []string                  `json:"upInterfaces"`
 	PolicyRuleCount int                      `json:"policyRuleCount"`
 	RouteCount     int                       `json:"routeCount"`
-	TunnelCount    int                       `json:"tunnelCount"`
+	TunnelCount      int                       `json:"tunnelCount"`
+	TunnelIssueCount int                       `json:"tunnelIssueCount"`
+	TunnelHealth     []NetworkTunnelHealth     `json:"tunnelHealth"`
 	WarningCount   int                       `json:"warningCount"`
 	Changes        []string                  `json:"changes"`
 	Correlations   []NetworkPathCorrelation  `json:"correlations"`
