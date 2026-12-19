@@ -41,6 +41,7 @@ type NetworkPathReport struct {
 	Warnings []string `json:"warnings"`
 	EgressPaths []NetworkPathEgress `json:"egressPaths"`
 	TunnelTopology []NetworkTunnelNode `json:"tunnelTopology"`
+	TunnelHealth []NetworkTunnelHealth `json:"tunnelHealth"`
 	Correlations []NetworkPathCorrelation `json:"correlations"`
 }
 
@@ -84,6 +85,9 @@ func (NetworkPathDiagnosticsService) Run(ctx context.Context) (*NetworkPathRepor
 	topology, topologyWarnings := inspectNetworkTunnelTopology(ctx)
 	r.TunnelTopology = topology
 	r.Warnings = append(r.Warnings, topologyWarnings...)
+	tunnelHealth, tunnelHealthWarnings := inspectNetworkTunnelHealth(topology)
+	r.TunnelHealth = tunnelHealth
+	r.Warnings = append(r.Warnings, tunnelHealthWarnings...)
 	r.Correlations = correlateNetworkPath(r.PolicyRules, r.Routes, r.Firewall, r.TunnelTopology)
 	r.Correlations = append(r.Correlations, analyzeNetworkConflicts(r.PolicyRules, r.Routes, r.TunnelTopology)...)
 	if len(r.Warnings)==0 { r.Status="inspected" }
