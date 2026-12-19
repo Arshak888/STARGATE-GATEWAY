@@ -67,6 +67,11 @@ jobs:
           CGO_ENABLED: '1'
         run: go test ./web/service -run '^(TestInspectInboundTLS|TestInboundTransport)' -count=1
 
+      - name: Run dependency diagnostics unit tests
+        env:
+          CGO_ENABLED: '1'
+        run: go test ./web/service -run '^Test(AppendDependencyCheckSummary|DependencyCatalogHasUniqueCoreNames)$' -count=1
+
       - name: Run read-only runtime diagnostics unit tests
         env:
           CGO_ENABLED: '1'
