@@ -63,6 +63,9 @@ func correlateNetworkFirewallMarkOrder(rules []NetworkPathRule, firewall Network
 			case "multi-hook-candidate":
 				detail += " The assignment is reachable through multiple hook contexts (including PREROUTING and OUTPUT); a single route-order classification would be misleading. Inspect each originating base-chain context before inferring routing effects."
 				severity = "warning"
+			case "multi-base-chain-candidate":
+				detail += " The assignment is reachable through multiple base chains on the same hook. Their individual priorities and conditions must be inspected separately; one base-chain context must not be assumed to represent all paths."
+				severity = "warning"
 			default:
 				detail += " Hook ordering relative to route lookup could not be established from the available metadata."
 				severity = "warning"
