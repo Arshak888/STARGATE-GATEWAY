@@ -36,7 +36,7 @@ func TestCorrelateNetworkPathDoesNotFlagPresentTableOrInterface(t *testing.T) {
 	rules := []NetworkPathRule{{Priority:"100", Table:"100", FirewallMark:"0x1"}}
 	routes := []NetworkPathRoute{{Destination:"default", Table:"100", Device:"wg0"}}
 	topology := []NetworkTunnelNode{{Tag:"vpn", Kind:"vpn-wireguard", Interface:"wg0", Enabled:true}}
-	got := correlateNetworkPath(rules, routes, NetworkPathFirewall{MarkRules:1, MarkValues:[]string{"0x1/0xffffffff"}}, topology)
+	got := correlateNetworkPath(rules, routes, NetworkPathFirewall{MarkRules:1, MarkAssignments:[]string{"0x1/0xffffffff"}}, topology)
 	if len(got) != 0 {
 		t.Fatalf("unexpected findings for aligned route evidence: %#v", got)
 	}
