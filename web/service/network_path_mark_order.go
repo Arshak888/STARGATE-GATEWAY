@@ -22,10 +22,29 @@ type NetworkFirewallMarkEvidence struct {
 	Assessment string `json:"assessment"`
 	Reachability string `json:"reachability"`
 	ReachableHooks []string `json:"reachableHooks,omitempty"`
+	RuleReachability string `json:"ruleReachability,omitempty"`
+	BlockedBy string `json:"blockedBy,omitempty"`
 }
 
 type networkFirewallChainInfo struct { hook, priority string }
 type networkFirewallMarkEdge struct { from, to string }
+
+func unconditionalIPTablesVerdict(line string) string {
+	fields := strings.Fields(line)
+	if len(fields) != 4 || fields[0] != "-A" || (fields[2] != "-j" && fields[2] != "-g") { return "" }
+	target := strings.ToUpper(fields[3])
+	switch target { case "ACCEPT", "DROP", "REJECT", "RETURN": return target }
+	return ""
+}
+
+func unconditionalNFTVerdict(exprs []any) string {
+	if len(exprs) != 1 { return "" }
+	item, ok := exprs[0].(map[string]any); if !ok { return "" }
+	for _, verdict := range []string{"accept", "drop", "reject", "return"} {
+		if _, ok := item[verdict]; ok { return strings.ToUpper(verdict) }
+	}
+	return ""
+}
 
 var networkFirewallJumpPattern = regexp.MustCompile(`(?:^|\s)-(?:j|g)\s+([^\s]+)`)
 
@@ -60,6 +79,8 @@ func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 	indices := map[string]int{}
 	edges := []networkFirewallMarkEdge{}
 	known := map[string]bool{}
+	blockedAt := map[string]int{}
+	blockedBy := map[string]string{}
 	type pending struct { evidence NetworkFirewallMarkEvidence; chainKey string }
 	var pendingEvidence []pending
 	for _, line := range strings.Split(raw, "\n") {
@@ -77,8 +98,10 @@ func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		key := table+"/"+chain
 		known[key] = true
 		indices[key]++
-		for _, match := range networkFirewallJumpPattern.FindAllStringSubmatch(line,-1) {
-			if len(match)>1 && match[1]!="" { edges=append(edges,networkFirewallMarkEdge{from:key,to:table+"/"+match[1]}) }
+		if blockedAt[key] == 0 {
+			for _, match := range networkFirewallJumpPattern.FindAllStringSubmatch(line,-1) {
+				if len(match)>1 && match[1]!="" { target:=strings.ToUpper(match[1]); if target!="ACCEPT" && target!="DROP" && target!="REJECT" && target!="RETURN" { edges=append(edges,networkFirewallMarkEdge{from:key,to:table+"/"+match[1]}) } }
+			}
 		}
 		orderScope, assessment := classifyFirewallMarkEvidence("iptables",table,chain,"","")
 		for _, found := range networkFirewallAssignmentPattern.FindAllStringSubmatch(line,-1) {
@@ -87,6 +110,7 @@ func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		for _, found := range networkFirewallMatchPattern.FindAllStringSubmatch(line,-1) {
 			if len(found)>1 { pendingEvidence=append(pendingEvidence,pending{NetworkFirewallMarkEvidence{Kind:"match",Value:strings.ToLower(found[1]),Backend:"iptables",Table:table,Chain:chain,RuleIndex:indices[key],OrderScope:orderScope,Assessment:assessment},key}) }
 		}
+		if blockedAt[key] == 0 { if verdict:=unconditionalIPTablesVerdict(strings.TrimPrefix(line,"-A ")); verdict!="" { blockedAt[key]=indices[key]; blockedBy[key]=verdict } }
 	}
 	hooks:=map[string][]string{}
 	for _, base:=range []struct{key,hook string}{{"mangle/PREROUTING","prerouting"},{"mangle/OUTPUT","output"}} {
@@ -96,7 +120,11 @@ func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 	for _, item:=range pendingEvidence {
 		reachable:=markReachability(hooks,item.chainKey)
 		item.evidence.ReachableHooks=reachable
+		item.evidence.RuleReachability="reachable-in-chain"
+		if blockedAt[item.chainKey] > 0 && item.evidence.RuleIndex > blockedAt[item.chainKey] { item.evidence.RuleReachability="blocked-by-unconditional-verdict"; item.evidence.BlockedBy=blockedBy[item.chainKey] }
 		switch {
+		case item.evidence.RuleReachability=="blocked-by-unconditional-verdict":
+			item.evidence.Reachability="blocked-in-chain"
 		case len(reachable)>0:
 			item.evidence.Reachability="reachable-from-hook"
 			if containsNetworkString(reachable,"prerouting") { item.evidence.Assessment="prerouting-candidate" } else if containsNetworkString(reachable,"output") { item.evidence.Assessment="local-output-candidate" }
@@ -119,6 +147,8 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 	edges:=[]networkFirewallMarkEdge{}
 	known:=map[string]bool{}
 	indices:=map[string]int{}
+	blockedAt:=map[string]int{}
+	blockedBy:=map[string]string{}
 	for _,entry:=range entries {
 		obj,_:=entry.(map[string]any); chain,_:=obj["chain"].(map[string]any)
 		if chain==nil { continue }
@@ -150,6 +180,8 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 				if value,ok:=networkJSONMarkScalar(match["right"]); ok { pendingEvidence=append(pendingEvidence,pending{NetworkFirewallMarkEvidence{Kind:"match",Value:fmt.Sprint(value),Backend:"nftables",Table:table,Chain:chain,RuleIndex:indices[key],Hook:info.hook,HookPriority:info.priority,OrderScope:orderScope,Assessment:assessment},key}) }
 			}
 		}
+		if blockedAt[key]==0 { if verdict:=unconditionalNFTVerdict(exprs); verdict!="" { blockedAt[key]=indices[key]; blockedBy[key]=verdict } }
+		}
 	}
 	hooks:=map[string][]string{}
 	for key,info:=range chains {
@@ -162,7 +194,10 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 	var result []NetworkFirewallMarkEvidence
 	for _,item:=range pendingEvidence {
 		reachable:=markReachability(hooks,item.key); item.evidence.ReachableHooks=reachable
+		item.evidence.RuleReachability="reachable-in-chain"
+		if blockedAt[item.key]>0 && item.evidence.RuleIndex>blockedAt[item.key] { item.evidence.RuleReachability="blocked-by-unconditional-verdict"; item.evidence.BlockedBy=blockedBy[item.key] }
 		switch {
+		case item.evidence.RuleReachability=="blocked-by-unconditional-verdict": item.evidence.Reachability="blocked-in-chain"
 		case len(reachable)>0:
 			item.evidence.Reachability="reachable-from-hook"
 			if containsNetworkString(reachable,"prerouting") { item.evidence.Assessment="prerouting-candidate" } else if containsNetworkString(reachable,"output") { item.evidence.Assessment="local-output-candidate" }
