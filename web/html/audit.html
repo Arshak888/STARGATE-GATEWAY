@@ -22,6 +22,7 @@
       <div class="audit-actions">
         <a-button type="primary" icon="safety" :loading="running" :disabled="running" @click="runAudit">Run read-only audit</a-button>
         <a-button v-if="report" icon="delete" @click="clearReport">Clear result</a-button>
+        <a-button icon="scan" :loading="deepRunning" :disabled="deepRunning" @click="runDeepAudit">Run inbound / TLS inspection</a-button>
       </div>
     </div>
   </a-col>
@@ -74,6 +75,27 @@
       <h3>Collection warnings</h3>
       <ul class="audit-list"><li v-for="warning in report.warnings">[[ warning ]]</li></ul>
     </div>
+    <div class="audit-panel" style="margin-top:12px" v-if="deepReport">
+      <h3>Inbound listener consistency</h3>
+      <p class="audit-muted">Compares enabled Xray inbound TCP ports from the database with kernel TCP LISTEN sockets. A missing listener is a diagnostic signal, not proof of failure; UDP and external service ownership are not inferred.</p>
+      <div v-for="item in deepReport.inboundChecks" :key="item.inboundId" style="padding:9px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
+        <strong>[[ item.tag || ('Inbound #' + item.inboundId) ]] — TCP/[[ item.port ]] — [[ item.status ]]</strong>
+        <div class="audit-muted">[[ item.protocol ]] · [[ item.detail || 'Configured port detected in TCP LISTEN table.' ]]</div>
+      </div>
+      <p v-if="!deepReport.inboundChecks.length" class="audit-muted">No enabled Xray inbounds with a valid port were found.</p>
+      <h3 style="margin-top:16px">Configured port conflicts</h3>
+      <ul class="audit-list"><li v-for="item in deepReport.portConflicts">[[ item ]]</li><li v-if="!deepReport.portConflicts.length">No duplicate enabled inbound ports detected.</li></ul>
+    </div>
+    <div class="audit-panel" style="margin-top:12px" v-if="deepReport">
+      <h3>TLS certificate inspection</h3>
+      <p class="audit-muted">Checks configured certificate files, X.509 expiry and certificate/private-key pairing. Private key contents are never returned.</p>
+      <div v-for="item in deepReport.tlsChecks" :key="item.inboundId + '-' + item.certificate" style="padding:9px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
+        <strong>[[ item.tag || ('Inbound #' + item.inboundId) ]] — [[ item.certificate ]] — [[ item.status ]]</strong>
+        <div class="audit-muted">[[ item.detail ]]</div>
+        <div v-if="item.notAfter">Expires: [[ new Date(item.notAfter).toLocaleString() ]] · [[ item.daysRemaining ]] days remaining</div>
+      </div>
+      <p v-if="!deepReport.tlsChecks.length" class="audit-muted">No file-based TLS certificates were found in enabled Xray inbounds.</p>
+    </div>
     <div class="audit-panel" style="margin-top:12px">
       <h3>Raw audit data</h3>
       <pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto">[[ JSON.stringify(report,null,2) ]]</pre>
@@ -85,7 +107,7 @@
 <script>
   new Vue({
     el:'#app',
-    data:{pageTitle:'VPS audit',pageClass:'audit-page',running:false,report:null,error:''},
+    data:{pageTitle:'VPS audit',pageClass:'audit-page',running:false,report:null,error:'',deepRunning:false,deepReport:null},
     methods:{
       async runAudit(){
         this.running=true; this.error=''; this.report=null;
@@ -99,7 +121,18 @@
           this.error=(err.response&&err.response.data&&err.response.data.msg)||err.message||'VPS audit failed';
         }finally{this.running=false;}
       },
-      clearReport(){this.report=null;this.error='';}
+      async runDeepAudit(){
+        this.deepRunning=true; this.error=''; this.deepReport=null;
+        try{
+          const response=await axios.post(basePath+'panel/api/diagnostics/deep-audit',{},{timeout:20000});
+          const payload=response.data||{};
+          if(payload.success===false) throw new Error(payload.msg||'Deep VPS audit failed');
+          this.deepReport=payload.obj||payload.data||payload;
+          this.$message.success('Inbound and TLS inspection completed');
+        }catch(err){ this.error=(err.response&&err.response.data&&err.response.data.msg)||err.message||'Deep VPS audit failed'; }
+        finally{this.deepRunning=false;}
+      },
+      clearReport(){this.report=null;this.deepReport=null;this.error='';}
     }
   });
 </script>
