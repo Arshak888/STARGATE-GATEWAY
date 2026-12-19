@@ -6,6 +6,10 @@
   .diagnostics-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
   .diagnostics-panel { border:1px solid var(--border,rgba(128,128,128,.22)); border-radius:10px; padding:16px; min-width:0; }
   .diagnostics-muted { opacity:.68; line-height:1.6; }
+  .diagnostics-metric { font-size:24px; font-weight:700; overflow-wrap:anywhere; }
+  .diagnostics-findings { margin:8px 0 0; padding-inline-start:22px; line-height:1.8; }
+  .diagnostics-section { margin-top:14px; }
+  .diagnostics-kv { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px; }
   .diagnostics-result { white-space:pre-wrap; overflow-wrap:anywhere; max-height:60vh; overflow:auto; font:12px/1.55 ui-monospace,monospace; }
   .diagnostics-actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
   @media(max-width:640px){ .diagnostics-actions .ant-btn { flex:1 1 100%; } }
@@ -57,6 +61,7 @@
     },
     computed: {
       formattedReport() { return this.report ? JSON.stringify(this.report, null, 2) : ''; },
+      summary() { return this.report && this.report.summary ? this.report.summary : {}; },
     },
     methods: {
       async runDiagnostics() {
