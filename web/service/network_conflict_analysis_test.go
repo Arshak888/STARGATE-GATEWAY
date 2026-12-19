@@ -29,8 +29,8 @@ func TestAnalyzeNetworkConflictsHaveDeterministicOrder(t *testing.T) {
 	want := []string{
 		"Conflicting policy priority 100",
 		"Conflicting policy priority 200",
-		"Mark routes to multiple tables 0x1/0xffffffffffffffff",
-		"Mark routes to multiple tables 0x2/0xffffffffffffffff",
+		"Mark routes to multiple tables 0x1/0xffffffff",
+		"Mark routes to multiple tables 0x2/0xffffffff",
 	}
 	for i := 0; i < 20; i++ {
 		got := analyzeNetworkConflicts(rules, nil, nil)
@@ -67,5 +67,8 @@ func TestAnalyzeNetworkConflictsDoesNotFlagExpectedTunnelRouting(t *testing.T) {
 func TestNormalizePolicyMark(t *testing.T) {
 	if got := normalizePolicyMark("0x101/0xff"); got != "0x1/0xff" {
 		t.Fatalf("normalized mark = %q", got)
+	}
+	if got := normalizePolicyMark("0x1"); got != "0x1/0xffffffff" {
+		t.Fatalf("default fwmark mask = %q, want 32-bit mask", got)
 	}
 }
