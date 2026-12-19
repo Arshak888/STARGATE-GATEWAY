@@ -131,6 +131,17 @@
       <div v-for="(item,index) in networkPathReport.policyRules" :key="index" class="audit-muted">Priority [[ item.priority ]] · [[ item.action || 'lookup' ]] · from [[ item.from || 'any' ]] · to [[ item.to || 'any' ]] · mark [[ item.firewallMark || '—' ]] · table [[ item.table || '—' ]]</div>
       <h4>Routing tables</h4>
       <div v-for="(item,index) in networkPathReport.routes" :key="index" class="audit-muted">[[ item.destination ]] · dev [[ item.device || '—' ]] · via [[ item.gateway || '—' ]] · table [[ item.table || '—' ]] · [[ item.type || 'unicast' ]]</div>
+      <h4>VPN / SSH tunnel topology</h4>
+      <p class="audit-muted">Dependency chains use saved VPN and SSH outbound records plus static Xray outbound references. Credentials and remote endpoint addresses are not included. This is configuration topology, not a live packet trace.</p>
+      <div v-for="node in networkPathReport.tunnelTopology" :key="node.tag" style="padding:9px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
+        <strong>[[ node.tag ]]</strong> · [[ node.kind ]] · [[ node.enabled ? 'configured / enabled' : 'disabled' ]]
+        <div class="audit-muted" v-if="node.interface">Interface: [[ node.interface ]]</div>
+        <div class="audit-muted">Chain: [[ node.chain.join(' → ') ]]</div>
+        <div class="audit-muted" v-if="node.missingCarrier">Carrier reference unresolved</div>
+        <div class="audit-muted" v-if="node.cycle && node.cycle.length">Cycle: [[ node.cycle.join(' → ') ]]</div>
+        <div class="audit-muted" v-if="node.note">[[ node.note ]]</div>
+      </div>
+      <p v-if="!networkPathReport.tunnelTopology || !networkPathReport.tunnelTopology.length" class="audit-muted">No saved VPN/SSH tunnel dependencies or static Xray outbounds were found.</p>
       <h4>Inbound → Routing → Egress (configured inference)</h4>
       <p class="audit-muted">Outbound chains follow configured proxySettings.tag and sockopt.dialerProxy references. They are template-level inferences, not packet-capture evidence.</p>
       <div v-for="item in networkPathReport.egressPaths" :key="item.inboundId" style="padding:10px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
