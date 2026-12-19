@@ -161,8 +161,10 @@ func assessNetworkTunnelHealth(topology []NetworkTunnelNode, interfaces map[stri
 					result.Detail = fmt.Sprintf("The configured carrier chain through %q is locally available; remote reachability is not tested.", node.Via)
 				}
 			default:
-				if !localReady {
-					result.Status = "carrier-unknown"
+				result.Status = "carrier-unknown"
+				if localReady {
+					result.Detail = fmt.Sprintf("The local interface is up, but the carrier %q has no verifiable local interface state.", node.Via)
+				} else {
 					result.Detail = fmt.Sprintf("The carrier %q has no verifiable local interface state.", node.Via)
 				}
 			}
