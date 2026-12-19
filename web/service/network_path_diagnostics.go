@@ -33,6 +33,7 @@ type NetworkPathFirewall struct {
 	MarkValues []string `json:"markValues,omitempty"`
 	MarkAssignments []string `json:"markAssignments,omitempty"`
 	MarkMatches []string `json:"markMatches,omitempty"`
+	MarkEvidence []NetworkFirewallMarkEvidence `json:"markEvidence,omitempty"`
 	TProxyRules int `json:"tproxyRules"`
 	NATRules int `json:"natRules"`
 	MarkRules int `json:"markRules"`
