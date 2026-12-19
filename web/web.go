@@ -397,6 +397,24 @@ func (s *Server) startTask() {
 	// Check whether xray is running every second
 	s.cron.AddJob("@every 1s", job.NewCheckXrayRunningJob())
 
+	// Keep a small, redacted network-state timeline inside this panel process.
+	// The collector is read-only and its context is canceled on server shutdown/restart.
+	captureLiveNetwork := func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 20*time.Second)
+		defer cancel()
+		if _, err := service.CaptureLiveNetworkSnapshot(ctx); err != nil && s.ctx.Err() == nil {
+			logger.Warning("live network snapshot failed:", err)
+		}
+	}
+	s.cron.AddFunc("@every 60s", captureLiveNetwork)
+	go func() {
+		select {
+		case <-time.After(5 * time.Second):
+			captureLiveNetwork()
+		case <-s.ctx.Done():
+		}
+	}()
+
 	// Apply a requested Xray restart once the change that asked for it has settled.
 	// Ticks every second because the wait is user-visible: mtproto/ssh clients cannot
 	// use the proxy until their account reaches Xray's socks inbound, which only a
