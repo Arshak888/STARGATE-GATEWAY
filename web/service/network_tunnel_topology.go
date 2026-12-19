@@ -26,6 +26,10 @@ func inspectNetworkTunnelTopology(ctx context.Context) ([]NetworkTunnelNode, []s
 	sshs := (&SshOutboundService{}).List()
 	templateOutbounds := vpnOutTemplateOutbounds()
 
+	return buildNetworkTunnelTopology(vpns, sshs, templateOutbounds)
+}
+
+func buildNetworkTunnelTopology(vpns []VpnOutboundConfig, sshs []SshOutboundConfig, templateOutbounds []map[string]any) ([]NetworkTunnelNode, []string) {
 	viaByTag := make(map[string]string, len(vpns)+len(sshs)+len(templateOutbounds))
 	kindByTag := make(map[string]string, len(vpns)+len(sshs)+len(templateOutbounds))
 	ifaceByTag := make(map[string]string, len(vpns))
@@ -82,7 +86,7 @@ func inspectNetworkTunnelTopology(ctx context.Context) ([]NetworkTunnelNode, []s
 		nodes=append(nodes,node)
 	}
 	return nodes,warnings
-}
+
 
 // parseNetworkOutboundDependency extracts the tag of an Xray dialer dependency.
 func parseNetworkOutboundDependency(raw map[string]any) string {
