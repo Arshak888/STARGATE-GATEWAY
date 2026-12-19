@@ -60,6 +60,9 @@ func correlateNetworkFirewallMarkOrder(rules []NetworkPathRule, firewall Network
 			case "local-output-candidate":
 				detail += " It is in OUTPUT, but the inspected base-chain type does not establish nftables route-chain rerouting."
 				severity = "warning"
+			case "multi-hook-candidate":
+				detail += " The assignment is reachable through multiple hook contexts (including PREROUTING and OUTPUT); a single route-order classification would be misleading. Inspect each originating base-chain context before inferring routing effects."
+				severity = "warning"
 			default:
 				detail += " Hook ordering relative to route lookup could not be established from the available metadata."
 				severity = "warning"
