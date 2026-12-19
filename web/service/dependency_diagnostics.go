@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"time"
+
+	"github.com/mhsanaei/3x-ui/v2/backend"
 )
 
 type DependencyCheck struct {
@@ -44,9 +46,10 @@ func (DependencyDiagnosticsService) Run(ctx context.Context) (*DependencyDiagnos
 		Status: "healthy",
 		Checks: make([]DependencyCheck, 0, len(states)*4),
 		Notes: []string{
-			"Checks use the built-in core catalog; only catalog-declared daemons and kernel modules are evaluated.",
+			"Checks use the built-in core catalog and evaluate declared daemons, kernel modules and independently observable provisioning features.",
+			"Provisioning features already represented by daemon or kernel-module checks are not duplicated; kernelmods is represented by its required module checks.",
 			"Optional modules are informational and do not mark a core as failed.",
-			"This inspection does not validate package versions, feature bundles, service-manager units, remote reachability or protocol handshakes.",
+			"This inspection does not validate package versions, service-manager units, remote reachability or protocol handshakes.",
 		},
 	}
 	for _, name := range globalModules {
@@ -114,6 +117,20 @@ func (DependencyDiagnosticsService) Run(ctx context.Context) (*DependencyDiagnos
 			}
 			appendDependencyCheck(report, check)
 		}
+		for _, feature := range dependencyFeaturesForSpec(spec) {
+			if err := ctx.Err(); err != nil { return nil, err }
+			available, detail := dependencyFeatureAvailable(feature)
+			check := DependencyCheck{
+				Core: state.Name, Kind: "provisioning_feature", Name: feature,
+				Required: true, Available: available, Detail: detail,
+			}
+			if available {
+				check.Severity = "ok"
+			} else {
+				check.Severity = "critical"
+			}
+			appendDependencyCheck(report, check)
+		}
 	}
 	if report.Summary.Missing > 0 {
 		report.Status = "critical"
@@ -132,5 +149,46 @@ func appendDependencyCheck(report *DependencyDiagnosticsReport, check Dependency
 		report.Summary.Missing++
 	} else {
 		report.Summary.Optional++
+	}
+}
+
+ 
+// dependencyFeaturesForSpec returns independently observable provisioning features.
+// Features already covered by daemon or module checks are intentionally omitted.
+func dependencyFeaturesForSpec(spec *coreSpec) []string {
+	if spec == nil {
+		return nil
+	}
+	var out []string
+	for _, feature := range spec.feats {
+		switch feature {
+		case featPppd, featAccel, featStrongswan, featAmneziawg:
+			out = append(out, feature)
+		case featPptpCtrl, featKernelMods:
+			// pptpctrl is checked as a required daemon; kernelmods is covered
+			// by the core's required kernel-module checks.
+		}
+	}
+	return dedupe(out)
+}
+
+// dependencyFeatureAvailable checks the installed runtime artifact, not merely
+// whether this build embeds a bundle. All probes are read-only.
+func dependencyFeatureAvailable(feature string) (bool, string) {
+	switch feature {
+	case featPppd:
+		available := fileExists(backend.PppdSystem) || fileExists(backend.PppdBundled)
+		return available, "Checks for a system or panel-bundled pppd executable."
+	case featAccel:
+		available := commandExists("accel-pppd") || backend.AccelBinPath("accel-pppd") != ""
+		return available, "Checks for a system or extracted panel-bundled accel-pppd executable."
+	case featStrongswan:
+		available := ipsecAvailable()
+		return available, "Checks for the configured IPsec implementation (bundled strongSwan or supported host IPsec daemon)."
+	case featAmneziawg:
+		available := moduleAvailable(amneziawgModule)
+		return available, "Checks whether the AmneziaWG kernel module is loaded, built in, or resolvable by modprobe dry-run."
+	default:
+		return false, "Unknown provisioning feature; no availability probe is defined."
 	}
 }
