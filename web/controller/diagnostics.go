@@ -24,6 +24,7 @@ func NewDiagnosticsController(g *gin.RouterGroup) *DiagnosticsController {
 	g.POST("/service-health", a.serviceHealth)
 	g.POST("/runtime", a.runtime)
 	g.POST("/dependencies", a.dependencies)
+	g.POST("/protocol-readiness", a.protocolReadiness)
 	return a
 }
 
@@ -149,6 +150,24 @@ func (a *DiagnosticsController) dependencies(c *gin.Context) {
 			c.JSON(http.StatusGatewayTimeout, gin.H{"success": false, "msg": "Dependency diagnostics timed out"})
 		} else {
 			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Dependency diagnostics could not be completed"})
+		}
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	jsonObj(c, report, nil)
+}
+
+func (a *DiagnosticsController) protocolReadiness(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
+	defer cancel()
+	report, err := (service.ProtocolReadinessService{}).Run(ctx)
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			c.JSON(http.StatusRequestTimeout, gin.H{"success": false, "msg": "Protocol readiness inspection was canceled"})
+		} else if errors.Is(err, context.DeadlineExceeded) {
+			c.JSON(http.StatusGatewayTimeout, gin.H{"success": false, "msg": "Protocol readiness inspection timed out"})
+		} else {
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Protocol readiness inspection could not be completed"})
 		}
 		return
 	}
