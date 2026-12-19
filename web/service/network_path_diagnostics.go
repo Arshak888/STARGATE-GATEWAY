@@ -39,6 +39,7 @@ type NetworkPathReport struct {
 	Firewall NetworkPathFirewall `json:"firewall"`
 	Findings []string `json:"findings"`
 	Warnings []string `json:"warnings"`
+	EgressPaths []NetworkPathEgress `json:"egressPaths"`
 }
 
 // NetworkPathDiagnosticsService infers configured packet paths from bounded,
@@ -75,6 +76,9 @@ func (NetworkPathDiagnosticsService) Run(ctx context.Context) (*NetworkPathRepor
 	if len(r.Routes)==0 { r.Findings=append(r.Findings,"No routes were returned by the routing-table inspection.") }
 	if r.Firewall.TProxyRules==0 { r.Findings=append(r.Findings,"No TPROXY rule signature was detected in the inspected firewall rules.") }
 	if r.Firewall.NATRules==0 { r.Findings=append(r.Findings,"No NAT rule signature was detected in the inspected firewall rules.") }
+	paths, pathWarnings := inspectConfiguredEgressPaths()
+	r.EgressPaths = paths
+	r.Warnings = append(r.Warnings, pathWarnings...)
 	if len(r.Warnings)==0 { r.Status="inspected" }
 	return r,nil
 }
