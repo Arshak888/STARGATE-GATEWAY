@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -28,10 +29,12 @@ type NetworkFirewallMarkEvidence struct {
 	HookBaseChain string `json:"hookBaseChain,omitempty"`
 	HookPriorityOrder string `json:"hookPriorityOrder,omitempty"`
 	HookPriorityPeers []string `json:"hookPriorityPeers,omitempty"`
+	HookEarlierChains []string `json:"hookEarlierChains,omitempty"`
+	HookLaterChains []string `json:"hookLaterChains,omitempty"`
 }
 
 type networkFirewallChainInfo struct { hook, priority string }
-type networkFirewallHookContext struct { hook, baseChain, priority string; priorityValue int; priorityKnown bool; peers []string }
+type networkFirewallHookContext struct { hook, baseChain, priority string; priorityValue int; priorityKnown bool; peers, earlier, later []string }
 type networkFirewallMarkEdge struct { from, to string }
 
 func unconditionalIPTablesVerdict(line string) string {
@@ -203,6 +206,8 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 			item.evidence.HookBaseChain=ctx.baseChain
 			item.evidence.HookPriority=ctx.priority
 			item.evidence.HookPriorityPeers=append([]string(nil),ctx.peers...)
+			item.evidence.HookEarlierChains=append([]string(nil),ctx.earlier...)
+			item.evidence.HookLaterChains=append([]string(nil),ctx.later...)
 			if !ctx.priorityKnown { item.evidence.HookPriorityOrder="priority-unavailable" } else if len(ctx.peers)>0 { item.evidence.HookPriorityOrder="shared-priority-order-undefined" } else { item.evidence.HookPriorityOrder="unique-priority" }
 		}
 		item.evidence.RuleReachability="reachable-in-chain"
@@ -237,6 +242,13 @@ func buildNetworkNFTHookContexts(chains map[string]networkFirewallChainInfo, edg
 			if !items[i].priorityKnown { continue }
 			peers:=byPriority[items[i].hook+"/"+strconv.Itoa(items[i].priorityValue)]
 			for _,peer:=range peers { if peer!=items[i].baseChain { items[i].peers=append(items[i].peers,peer) } }
+			for otherKey,otherInfo:=range chains {
+				if otherKey==items[i].baseChain || !strings.EqualFold(otherInfo.hook,items[i].hook) { continue }
+				otherPriority,err:=strconv.Atoi(otherInfo.priority); if err!=nil { continue }
+				if otherPriority<items[i].priorityValue { items[i].earlier=append(items[i].earlier,otherKey) }
+				if otherPriority>items[i].priorityValue { items[i].later=append(items[i].later,otherKey) }
+			}
+			sort.Strings(items[i].peers); sort.Strings(items[i].earlier); sort.Strings(items[i].later)
 		}
 		contexts[key]=items
 	}
@@ -251,6 +263,7 @@ func buildNetworkNFTHookContexts(chains map[string]networkFirewallChainInfo, edg
 			}
 		}
 	}
+	for key,items:=range contexts { sort.Slice(items,func(i,j int) bool { if items[i].hook!=items[j].hook { return items[i].hook<items[j].hook }; if items[i].priorityKnown!=items[j].priorityKnown { return items[i].priorityKnown }; if items[i].priorityValue!=items[j].priorityValue { return items[i].priorityValue<items[j].priorityValue }; return items[i].baseChain<items[j].baseChain }); contexts[key]=items }
 	return contexts
 }
 
