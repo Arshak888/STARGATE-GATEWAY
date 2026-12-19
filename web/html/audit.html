@@ -27,6 +27,7 @@
         <a-button icon="bug" :loading="runtimeRunning" :disabled="runtimeRunning" @click="runRuntimeDiagnostics">Run runtime diagnostics</a-button>
         <a-button icon="deployment-unit" :loading="dependencyRunning" :disabled="dependencyRunning" @click="runDependencyDiagnostics">Inspect dependencies</a-button>
         <a-button icon="check-circle" :loading="readinessRunning" :disabled="readinessRunning" @click="runProtocolReadiness">Protocol readiness</a-button>
+        <a-button icon="branches" :loading="networkPathRunning" :disabled="networkPathRunning" @click="runNetworkPath">Network path diagnostics</a-button>
       </div>
     </div>
   </a-col>
@@ -112,6 +113,28 @@
       <ul class="audit-list"><li v-for="note in readinessReport.notes">[[ note ]]</li></ul>
     </div>
   </a-col>
+
+  <a-col :span="24" v-if="networkPathError"><a-alert type="error" show-icon :message="networkPathError" /></a-col>
+  <a-col :span="24" v-if="networkPathReport">
+    <div class="audit-panel"><h3>Network Path Diagnostics</h3>
+      <p class="audit-muted">Read-only inference from iproute2 policy rules, routing tables and firewall rule signatures. This does not prove packet traversal, listener ownership or client-to-server reachability.</p>
+      <div class="audit-grid">
+        <div class="audit-panel"><div class="audit-muted">Status</div><strong>[[ networkPathReport.status ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Policy rules</div><strong>[[ networkPathReport.policyRules.length ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Routes</div><strong>[[ networkPathReport.routes.length ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Firewall</div><strong>[[ networkPathReport.firewall.backend || 'Unavailable' ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">TPROXY signatures</div><strong>[[ networkPathReport.firewall.tproxyRules ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">NAT signatures</div><strong>[[ networkPathReport.firewall.natRules ]]</strong></div>
+        <div class="audit-panel"><div class="audit-muted">Mark signatures</div><strong>[[ networkPathReport.firewall.markRules ]]</strong></div>
+      </div>
+      <h4>Policy routing rules</h4>
+      <div v-for="(item,index) in networkPathReport.policyRules" :key="index" class="audit-muted">Priority [[ item.priority ]] · [[ item.action || 'lookup' ]] · from [[ item.from || 'any' ]] · to [[ item.to || 'any' ]] · mark [[ item.firewallMark || '—' ]] · table [[ item.table || '—' ]]</div>
+      <h4>Routing tables</h4>
+      <div v-for="(item,index) in networkPathReport.routes" :key="index" class="audit-muted">[[ item.destination ]] · dev [[ item.device || '—' ]] · via [[ item.gateway || '—' ]] · table [[ item.table || '—' ]] · [[ item.type || 'unicast' ]]</div>
+      <h4>Findings</h4><ul class="audit-list"><li v-for="item in networkPathReport.findings">[[ item ]]</li></ul>
+      <h4 v-if="networkPathReport.warnings.length">Collection warnings</h4><ul class="audit-list"><li v-for="item in networkPathReport.warnings">[[ item ]]</li></ul>
+    </div>
+  </a-col>
   <a-col :span="24" v-if="report">
     <div class="audit-grid">
       <div class="audit-panel"><div class="audit-muted">Hostname</div><strong>[[ report.hostname ]]</strong></div>
@@ -192,7 +215,7 @@
 <script>
   new Vue({
     el:'#app',
-    data:{pageTitle:'VPS audit',pageClass:'audit-page',running:false,report:null,error:'',deepRunning:false,deepReport:null,healthRunning:false,healthReport:null,healthError:'',runtimeRunning:false,runtimeReport:null,runtimeError:'',dependencyRunning:false,dependencyReport:null,dependencyError:'',readinessRunning:false,readinessReport:null,readinessError:''},
+    data:{pageTitle:'VPS audit',pageClass:'audit-page',running:false,report:null,error:'',deepRunning:false,deepReport:null,healthRunning:false,healthReport:null,healthError:'',runtimeRunning:false,runtimeReport:null,runtimeError:'',dependencyRunning:false,dependencyReport:null,dependencyError:'',readinessRunning:false,readinessReport:null,readinessError:'',networkPathRunning:false,networkPathReport:null,networkPathError:''},
     methods:{
       async runAudit(){
         this.running=true; this.error=''; this.report=null;
@@ -246,7 +269,19 @@
         catch(err){ this.readinessError=(err.response&&err.response.data&&err.response.data.msg)||err.message||'Protocol readiness failed'; }
         finally{this.readinessRunning=false;}
       },
-      clearReport(){this.report=null;this.deepReport=null;this.healthReport=null;this.runtimeReport=null;this.dependencyReport=null;this.readinessReport=null;this.readinessError='';this.error='';this.healthError='';this.runtimeError='';this.dependencyError='';}
+
+      async runNetworkPath(){
+        this.networkPathRunning=true; this.networkPathError=''; this.networkPathReport=null;
+        try{
+          const response=await axios.post(basePath+'panel/api/diagnostics/network-path',{},{timeout:20000});
+          const payload=response.data||{};
+          if(payload.success===false) throw new Error(payload.msg||'Network path inspection failed');
+          this.networkPathReport=payload.obj||payload.data||payload;
+          this.$message.success('Network path inspection completed');
+        }catch(err){ this.networkPathError=(err.response&&err.response.data&&err.response.data.msg)||err.message||'Network path inspection failed'; }
+        finally{this.networkPathRunning=false;}
+      },
+      clearReport(){this.networkPathReport=null;this.networkPathError='';this.report=null;this.deepReport=null;this.healthReport=null;this.runtimeReport=null;this.dependencyReport=null;this.readinessReport=null;this.readinessError='';this.error='';this.healthError='';this.runtimeError='';this.dependencyError='';}
     }
   });
 </script>
