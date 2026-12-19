@@ -63,7 +63,6 @@ func buildNetworkTunnelTopology(vpns []VpnOutboundConfig, sshs []SshOutboundConf
 	nodes := make([]NetworkTunnelNode, 0, len(tags))
 	warnings := []string{}
 	for _, tag := range tags {
-		if err := ctx.Err(); err != nil { return nodes, append(warnings,"Tunnel topology inspection stopped because its context was cancelled.") }
 		via := viaByTag[tag]
 		node := NetworkTunnelNode{Tag:tag,Kind:kindByTag[tag],Via:via,Interface:ifaceByTag[tag],Enabled:enabledByTag[tag],Chain:[]string{tag}}
 		if via != "" {
