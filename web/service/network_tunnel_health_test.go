@@ -77,3 +77,11 @@ func TestAssessNetworkTunnelHealthReportsDependencyProblems(t *testing.T) {
 		}
 	}
 }
+
+func TestAssessNetworkTunnelHealthDistinguishesUnavailableInventory(t *testing.T) {
+	topology := []NetworkTunnelNode{{Tag: "vpn", Kind: "vpn-wireguard", Interface: "wg0", Enabled: true}}
+	got := assessNetworkTunnelHealth(topology, nil)
+	if len(got) != 1 || got[0].Status != "interface-state-unavailable" {
+		t.Fatalf("inventory error was misreported as missing interface: %#v", got)
+	}
+}
