@@ -41,6 +41,7 @@ type NetworkPathReport struct {
 	Warnings []string `json:"warnings"`
 	EgressPaths []NetworkPathEgress `json:"egressPaths"`
 	TunnelTopology []NetworkTunnelNode `json:"tunnelTopology"`
+	Correlations []NetworkPathCorrelation `json:"correlations"`
 }
 
 // NetworkPathDiagnosticsService infers configured packet paths from bounded,
@@ -83,6 +84,7 @@ func (NetworkPathDiagnosticsService) Run(ctx context.Context) (*NetworkPathRepor
 	topology, topologyWarnings := inspectNetworkTunnelTopology(ctx)
 	r.TunnelTopology = topology
 	r.Warnings = append(r.Warnings, topologyWarnings...)
+	r.Correlations = correlateNetworkPath(r.PolicyRules, r.Routes, r.Firewall, r.TunnelTopology)
 	if len(r.Warnings)==0 { r.Status="inspected" }
 	return r,nil
 }
