@@ -25,6 +25,7 @@ func NewDiagnosticsController(g *gin.RouterGroup) *DiagnosticsController {
 	g.POST("/runtime", a.runtime)
 	g.POST("/dependencies", a.dependencies)
 	g.POST("/protocol-readiness", a.protocolReadiness)
+	g.POST("/network-path", a.networkPath)
 	return a
 }
 
@@ -169,6 +170,20 @@ func (a *DiagnosticsController) protocolReadiness(c *gin.Context) {
 		} else {
 			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Protocol readiness inspection could not be completed"})
 		}
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	jsonObj(c, report, nil)
+}
+
+func (a *DiagnosticsController) networkPath(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
+	defer cancel()
+	report, err := (service.NetworkPathDiagnosticsService{}).Run(ctx)
+	if err != nil {
+		if errors.Is(err, context.Canceled) { c.JSON(http.StatusRequestTimeout, gin.H{"success": false, "msg": "Network path inspection was canceled"})
+		} else if errors.Is(err, context.DeadlineExceeded) { c.JSON(http.StatusGatewayTimeout, gin.H{"success": false, "msg": "Network path inspection timed out"})
+		} else { c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Network path inspection could not be completed"}) }
 		return
 	}
 	c.Header("Cache-Control", "no-store")
