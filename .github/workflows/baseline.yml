@@ -70,12 +70,7 @@ jobs:
       - name: Run service health inspector unit tests
         env:
           CGO_ENABLED: '1'
-        run: go test ./web/service -run '^Test(SummarizeCoreHealth|ServiceHealthStartedAtIsNotFuture)
-        continue-on-error: true
-        env:
-          CGO_ENABLED: '1'
-        run: go test ./...
- -count=1
+        run: go test ./web/service -run '^Test(SummarizeCoreHealth|ServiceHealthStartedAtIsNotFuture)$' -count=1
 
       - name: Run Go tests (diagnostic until inherited failures are classified)
         continue-on-error: true
