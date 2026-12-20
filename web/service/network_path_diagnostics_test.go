@@ -461,3 +461,16 @@ func TestNFTEarlierBaseChainAcceptDoesNotBlockLaterHook(t *testing.T) {
 		t.Fatalf("ACCEPT incorrectly blocked the next base chain: %#v", got)
 	}
 }
+
+func TestNFTEarlierBaseChainCounterDropBlocksLaterHook(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"filter","name":"early_counter_drop","type":"filter","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"later_mark","type":"mangle","hook":"prerouting","prio":-100}},
+		{"rule":{"family":"inet","table":"filter","chain":"early_counter_drop","expr":[{"counter":null},{"drop":null}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"later_mark","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":83}}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || !strings.Contains(got[0].HookBlockedBy, "early_counter_drop -> DROP") {
+		t.Fatalf("counter followed by unconditional DROP was not recognized: %#v", got)
+	}
+}
