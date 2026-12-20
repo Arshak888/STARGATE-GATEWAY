@@ -430,3 +430,34 @@ func TestNFTSharedMarkChainPreservesSameHookBaseChains(t *testing.T) {
 		t.Fatalf("same-hook base-chain correlation did not remain conservative: %#v", corr)
 	}
 }
+
+
+func TestNFTEarlierBaseChainDropBlocksLaterHookCandidate(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"filter","name":"early_drop","type":"filter","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"later_mark","type":"mangle","hook":"prerouting","prio":-100}},
+		{"rule":{"family":"inet","table":"filter","chain":"early_drop","expr":[{"drop":null}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"later_mark","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":81}}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || !strings.Contains(got[0].HookBlockedBy, "early_drop -> DROP") {
+		t.Fatalf("later base chain did not record earlier unconditional DROP barrier: %#v", got)
+	}
+	corr := correlateNetworkFirewallMarkOrder([]NetworkPathRule{{Priority:"100", FirewallMark:"81"}}, NetworkPathFirewall{MarkEvidence:got})
+	if len(corr) != 1 || corr[0].Severity != "warning" || !strings.Contains(corr[0].Detail, "cannot reach this later base chain") {
+		t.Fatalf("drop barrier was not explained conservatively: %#v", corr)
+	}
+}
+
+func TestNFTEarlierBaseChainAcceptDoesNotBlockLaterHook(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"filter","name":"early_accept","type":"filter","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"later_mark","type":"mangle","hook":"prerouting","prio":-100}},
+		{"rule":{"family":"inet","table":"filter","chain":"early_accept","expr":[{"accept":null}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"later_mark","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":82}}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || got[0].HookBlockedBy != "" {
+		t.Fatalf("ACCEPT incorrectly blocked the next base chain: %#v", got)
+	}
+}
