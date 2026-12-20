@@ -45,6 +45,7 @@ type NetworkFirewallMarkEvidence struct {
 	HookLaterChains []string `json:"hookLaterChains,omitempty"`
 	HookBaseChainType string `json:"hookBaseChainType,omitempty"`
 	HookContexts []NetworkFirewallHookContextEvidence `json:"hookContexts,omitempty"`
+	HookBlockedBy string `json:"hookBlockedBy,omitempty"`
 }
 
 type networkFirewallChainInfo struct { hook, priority, chainType string }
@@ -173,6 +174,7 @@ func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 			item.evidence.Reachability="blocked-in-chain"
 		case len(reachable)>0:
 			item.evidence.Reachability="reachable-from-hook"
+			item.evidence.HookBlockedBy=nftEarlierBaseChainDrop(item.key,item.evidence.HookContexts,chains,baseChainFirstVerdict)
 			if containsNetworkString(reachable,"prerouting") {
 				item.evidence.Assessment="prerouting-candidate"
 			} else if containsNetworkString(reachable,"output") && !(item.evidence.Hook=="output" && item.evidence.HookBaseChainType=="route") {
@@ -204,12 +206,14 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 	blockedBy:=map[string]string{}
 	chainTerminal:=map[string]string{}
 	chainMayReturn:=map[string]bool{}
+	baseChainFirstVerdict:=map[string]string{}
 	for _,entry:=range entries {
 		obj,_:=entry.(map[string]any)
 		rule,_:=obj["rule"].(map[string]any)
 		if rule==nil { continue }
 		key:=networkValue(rule["family"])+"/"+networkValue(rule["table"])+"/"+networkValue(rule["chain"])
 		exprs,_:=rule["expr"].([]any)
+		if _,exists:=baseChainFirstVerdict[key]; !exists { baseChainFirstVerdict[key]=unconditionalNFTVerdict(exprs) }
 		for _,expr:=range exprs {
 			item,_:=expr.(map[string]any)
 			if _,ok:=item["return"]; ok && len(exprs)!=1 { chainMayReturn[key]=true }
@@ -304,6 +308,29 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 	return result
 }
 
+
+
+func nftEarlierBaseChainDrop(chainKey string, contexts []NetworkFirewallHookContextEvidence, chains map[string]networkFirewallChainInfo, firstVerdicts map[string]string) string {
+	var blockedBy []string
+	for _, ctx := range contexts {
+		current, ok := chains[ctx.BaseChain]
+		if !ok { continue }
+		currentPriority, err := strconv.Atoi(current.priority)
+		if err != nil { continue }
+		for key, earlier := range chains {
+			if !strings.EqualFold(earlier.hook, ctx.Hook) || key == ctx.BaseChain { continue }
+			priority, err := strconv.Atoi(earlier.priority)
+			if err != nil || priority >= currentPriority { continue }
+			verdict := firstVerdicts[key]
+			if verdict == "DROP" || verdict == "REJECT" {
+				blockedBy = append(blockedBy, key+" -> "+verdict)
+			}
+		}
+	}
+	if len(blockedBy)==0 { return "" }
+	sort.Strings(blockedBy)
+	return strings.Join(blockedBy, ", ")
+}
 
 func buildNetworkNFTHookContexts(chains map[string]networkFirewallChainInfo, edges []networkFirewallMarkEdge) map[string][]networkFirewallHookContext {
 	contexts:=map[string][]networkFirewallHookContext{}
