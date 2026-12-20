@@ -62,12 +62,25 @@ func unconditionalIPTablesVerdict(line string) string {
 }
 
 func unconditionalNFTVerdict(exprs []any) string {
-	if len(exprs) != 1 { return "" }
-	item, ok := exprs[0].(map[string]any); if !ok { return "" }
-	for _, verdict := range []string{"accept", "drop", "reject", "return"} {
-		if _, ok := item[verdict]; ok { return strings.ToUpper(verdict) }
+	if len(exprs) == 0 { return "" }
+	for index, expression := range exprs {
+		item, ok := expression.(map[string]any)
+		if !ok || len(item) != 1 { return "" }
+		verdict := ""
+		for _, candidate := range []string{"accept", "drop", "reject", "return"} {
+			if _, exists := item[candidate]; exists { verdict = strings.ToUpper(candidate); break }
+		}
+		if _, exists := item["goto"]; exists { verdict = "GOTO" }
+		if verdict != "" {
+			if index != len(exprs)-1 { return "" }
+			return verdict
+		}
+		// These statements do not add a packet predicate; keep the
+		// verdict classification conservative for all other expressions.
+		if _, ok := item["counter"]; ok { continue }
+		if _, ok := item["log"]; ok { continue }
+		return ""
 	}
-	if _, ok := item["goto"]; ok { return "GOTO" }
 	return ""
 }
 
