@@ -474,3 +474,26 @@ func TestNFTEarlierBaseChainCounterDropBlocksLaterHook(t *testing.T) {
 		t.Fatalf("counter followed by unconditional DROP was not recognized: %#v", got)
 	}
 }
+
+func TestIPTablesUnconditionalAcceptBeforeReturnStillBlocksCaller(t *testing.T) {
+	raw := "*mangle\n:PREROUTING ACCEPT [0:0]\n:STOP - [0:0]\n-A PREROUTING -j STOP\n-A PREROUTING -j MARK --set-mark 0x44\n-A STOP -j ACCEPT\n-A STOP -p tcp -j RETURN\nCOMMIT\n"
+	got := extractNetworkFirewallMarkProvenance(raw, "iptables")
+	if len(got) != 1 || got[0].Reachability != "blocked-in-chain" || !strings.Contains(got[0].BlockedBy, "STOP -> ACCEPT") {
+		t.Fatalf("a later conditional RETURN must not undo an earlier unconditional ACCEPT: %#v", got)
+	}
+}
+
+func TestNFTUnconditionalAcceptBeforeReturnStillBlocksCaller(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"stop"}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"jump":{"target":"stop"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":84}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"stop","expr":[{"accept":null}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"stop","expr":[{"match":{"left":{"meta":{"key":"l4proto"}},"op":"==","right":"tcp"}},{"return":null}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || got[0].Reachability != "blocked-in-chain" || !strings.Contains(got[0].BlockedBy, "stop -> ACCEPT") {
+		t.Fatalf("a later conditional RETURN must not undo an earlier unconditional ACCEPT: %#v", got)
+	}
+}

@@ -129,8 +129,14 @@ func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		preFields := strings.Fields(preLine)
 		if len(preFields) < 3 { continue }
 		preKey := preTable + "/" + preFields[1]
-		if strings.Contains(preLine, "-j RETURN") || strings.Contains(preLine, "-g RETURN") { chainMayReturn[preKey] = true }
-		if chainTerminal[preKey] == "" { chainTerminal[preKey] = unconditionalIPTablesVerdict(preLine) }
+		if chainTerminal[preKey] != "" { continue }
+		if verdict := unconditionalIPTablesVerdict(preLine); verdict != "" {
+			chainTerminal[preKey] = verdict
+			continue
+		}
+		if strings.Contains(preLine, "-j RETURN") || strings.Contains(preLine, "-g RETURN") {
+			chainMayReturn[preKey] = true
+		}
 	}
 	type pending struct { evidence NetworkFirewallMarkEvidence; chainKey string }
 	var pendingEvidence []pending
@@ -226,11 +232,15 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		key:=networkValue(rule["family"])+"/"+networkValue(rule["table"])+"/"+networkValue(rule["chain"])
 		exprs,_:=rule["expr"].([]any)
 		if _,exists:=baseChainFirstVerdict[key]; !exists { baseChainFirstVerdict[key]=unconditionalNFTVerdict(exprs) }
+		if chainTerminal[key] != "" { continue }
+		if verdict := unconditionalNFTVerdict(exprs); verdict != "" {
+			chainTerminal[key] = verdict
+			continue
+		}
 		for _,expr:=range exprs {
 			item,_:=expr.(map[string]any)
-			if _,ok:=item["return"]; ok && len(exprs)!=1 { chainMayReturn[key]=true }
+			if _,ok:=item["return"]; ok { chainMayReturn[key]=true }
 		}
-		if chainTerminal[key]=="" { chainTerminal[key]=unconditionalNFTVerdict(exprs) }
 	}
 	for _,entry:=range entries {
 		obj,_:=entry.(map[string]any); chain,_:=obj["chain"].(map[string]any)
