@@ -97,10 +97,3 @@ jobs:
         env:
           CGO_ENABLED: '1'
         run: go test ./...
- -count=1
-
-      - name: Run Go tests (diagnostic until inherited failures are classified)
-        continue-on-error: true
-        env:
-          CGO_ENABLED: '1'
-        run: go test ./...
