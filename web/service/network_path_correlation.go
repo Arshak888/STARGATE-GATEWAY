@@ -52,6 +52,10 @@ func correlateNetworkFirewallMarkOrder(rules []NetworkPathRule, firewall Network
 			subject := "Firewall mark " + rule.FirewallMark
 			detail := fmt.Sprintf("A matching mark assignment was observed in %s table %s, chain %s, rule %d. This is configuration evidence; chain reachability and unconditional verdicts are considered, but rule conditions and actual packet traversal are not proven.", evidence.Backend, evidence.Table, evidence.Chain, evidence.RuleIndex)
 			severity := "info"
+			if evidence.HookBlockedBy != "" {
+				detail += " A lower-priority nftables base chain on the same hook begins with an unconditional DROP/REJECT (" + evidence.HookBlockedBy + "); packets terminated there cannot reach this later base chain. This is a structural ordering result, not proof that every packet takes that path."
+				severity = "warning"
+			}
 			switch evidence.Assessment {
 			case "prerouting-candidate":
 				detail += " Its PREROUTING hook makes it a candidate for execution before the route lookup for forwarded traffic, subject to chain reachability and rule conditions."
