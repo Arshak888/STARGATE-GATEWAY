@@ -189,6 +189,7 @@
           <div v-if="(item.hookPriorityPeers || []).length">Same-priority peers (relative order not established): [[ item.hookPriorityPeers.join(', ') ]]</div>
           <div>Assessment: [[ item.assessment ]] · order scope: [[ item.orderScope ]]</div>
           <div>Rule flow: [[ item.ruleReachability || "unknown" ]]<span v-if="item.blockedBy"> · blocked by [[ item.blockedBy ]]</span></div>
+          <div v-if="item.hookBlockedBy">Earlier base-chain barrier: [[ item.hookBlockedBy ]] · DROP/REJECT can terminate later chains on the same hook; ACCEPT does not.</div>
           <div>Reachability: [[ item.reachability || 'reachability-unknown' ]] · hooks: [[ (item.reachableHooks || []).join(', ') || 'none established' ]]</div>
         </div>
       </div>
