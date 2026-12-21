@@ -593,3 +593,37 @@ func TestNFTNestedGotoAcceptPropagatesThroughJump(t *testing.T) {
 		t.Fatalf("nested nft GOTO ACCEPT did not propagate through caller JUMP: %#v", got)
 	}
 }
+
+func TestNetworkFirewallCycleNodesFindsEveryCycleMember(t *testing.T) {
+	edges := map[string][]string{"root": {"a"}, "a": {"b"}, "b": {"a", "tail"}, "tail": {}, "self": {"self"}}
+	got := networkFirewallCycleNodes(edges)
+	for _, chain := range []string{"a", "b", "self"} { if !got[chain] { t.Errorf("expected %q to be cyclic: %#v", chain, got) } }
+	for _, chain := range []string{"root", "tail"} { if got[chain] { t.Errorf("unexpected cycle for %q: %#v", chain, got) } }
+}
+
+func TestPropagateUnconditionalJumpTerminalsDoesNotCrossCycle(t *testing.T) {
+	edges := map[string][]string{"a": {"b"}, "b": {"a"}}
+	got := propagateUnconditionalJumpTerminals(map[string]string{"b": "ACCEPT"}, nil, edges)
+	if got["a"] != "" { t.Fatalf("terminal verdict propagated across recursive cycle: %#v", got) }
+}
+
+func TestIPTablesJumpCycleDoesNotBlockCallerRemainder(t *testing.T) {
+	raw := "*mangle\n:PREROUTING ACCEPT [0:0]\n:LOOP_A - [0:0]\n:LOOP_B - [0:0]\n-A PREROUTING -j LOOP_A\n-A PREROUTING -j MARK --set-mark 0x49\n-A LOOP_A -j LOOP_B\n-A LOOP_B -j LOOP_A\n-A LOOP_B -j ACCEPT\nCOMMIT\n"
+	got := extractNetworkFirewallMarkProvenance(raw, "iptables")
+	if len(got) != 1 || got[0].Value != "0x49" || got[0].Reachability != "reachable-from-hook" { t.Fatalf("recursive JUMP cycle must not prove caller remainder unreachable: %#v", got) }
+}
+
+func TestNFTJumpCycleDoesNotBlockCallerRemainder(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"loop_a"}},
+		{"chain":{"family":"inet","table":"mangle","name":"loop_b"}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"jump":{"target":"loop_a"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":89}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"loop_a","expr":[{"jump":{"target":"loop_b"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"loop_b","expr":[{"jump":{"target":"loop_a"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"loop_b","expr":[{"accept":null}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || got[0].Value != "89" || got[0].Reachability != "reachable-from-hook" { t.Fatalf("recursive nft JUMP cycle must not prove caller remainder unreachable: %#v", got) }
+}
