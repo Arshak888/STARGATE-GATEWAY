@@ -61,6 +61,14 @@ func unconditionalIPTablesVerdict(line string) string {
 	return ""
 }
 
+func unconditionalIPTablesGotoTarget(line string) string {
+	fields := strings.Fields(line)
+	if len(fields) != 4 || fields[0] != "-A" || fields[2] != "-g" { return "" }
+	target := strings.ToUpper(fields[3])
+	switch target { case "ACCEPT", "DROP", "REJECT", "RETURN": return "" }
+	return fields[3]
+}
+
 func unconditionalIPTablesJumpTarget(line string) string {
 	fields := strings.Fields(line)
 	if len(fields) != 4 || fields[0] != "-A" || fields[2] != "-j" {
@@ -95,6 +103,19 @@ func unconditionalNFTJumpTarget(exprs []any) string {
 		if _, ok := item["log"]; ok {
 			continue
 		}
+		return ""
+	}
+	return ""
+}
+
+func unconditionalNFTGotoTarget(exprs []any) string {
+	if len(exprs) == 0 { return "" }
+	for index, expression := range exprs {
+		item, ok := expression.(map[string]any); if !ok { return "" }
+		if target, ok := item["goto"].(map[string]any); ok && index == len(exprs)-1 { return networkValue(target["target"]) }
+		if len(item) != 1 { return "" }
+		if _, ok := item["counter"]; ok { continue }
+		if _, ok := item["log"]; ok { continue }
 		return ""
 	}
 	return ""
@@ -198,7 +219,9 @@ func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		preKey := preTable + "/" + preFields[1]
 		if chainTerminal[preKey] != "" { continue }
 		if verdict := unconditionalIPTablesVerdict(preLine); verdict != "" {
-			chainTerminal[preKey] = verdict
+			if verdict == "GOTO" {
+				if target := unconditionalIPTablesGotoTarget(preLine); target != "" { unconditionalJumpEdges[preKey] = append(unconditionalJumpEdges[preKey], preTable+"/"+target) }
+			} else { chainTerminal[preKey] = verdict }
 			continue
 		}
 		if strings.Contains(preLine, "-j RETURN") || strings.Contains(preLine, "-g RETURN") {
@@ -306,7 +329,9 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		if _,exists:=baseChainFirstVerdict[key]; !exists { baseChainFirstVerdict[key]=unconditionalNFTVerdict(exprs) }
 		if chainTerminal[key] != "" { continue }
 		if verdict := unconditionalNFTVerdict(exprs); verdict != "" {
-			chainTerminal[key] = verdict
+			if verdict == "GOTO" {
+				if target := unconditionalNFTGotoTarget(exprs); target != "" { unconditionalJumpEdges[key] = append(unconditionalJumpEdges[key], networkValue(rule["family"])+"/"+networkValue(rule["table"])+"/"+target) }
+			} else { chainTerminal[key] = verdict }
 			continue
 		}
 		for _,expr:=range exprs {
