@@ -523,7 +523,7 @@ func TestNFTConditionalJumpToTerminalChainDoesNotBlockCallerRemainder(t *testing
 func TestIPTablesNestedUnconditionalJumpTerminalBlocksCallerRemainder(t *testing.T) {
 	raw := "*mangle\n:PREROUTING ACCEPT [0:0]\n:LEVEL1 - [0:0]\n:LEVEL2 - [0:0]\n-A PREROUTING -j LEVEL1\n-A PREROUTING -j MARK --set-mark 0x46\n-A LEVEL1 -j LEVEL2\n-A LEVEL2 -j ACCEPT\nCOMMIT\n"
 	got := extractNetworkFirewallMarkProvenance(raw, "iptables")
-	if len(got) != 1 || got[0].Reachability != "blocked-in-chain" || !strings.Contains(got[0].BlockedBy, "LEVEL1 -> ACCEPT") {
+	if len(got) != 1 || got[0].Reachability != "blocked-in-chain" || !strings.Contains(got[0].BlockedBy, "level1 -> ACCEPT") {
 		t.Fatalf("nested unconditional ACCEPT did not propagate to caller: %#v", got)
 	}
 }
