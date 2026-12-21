@@ -648,3 +648,38 @@ func TestNFTGotoCycleDoesNotBlockCallerRemainder(t *testing.T) {
 	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
 	if len(got) != 1 || got[0].Value != "90" || got[0].Reachability != "reachable-from-hook" { t.Fatalf("recursive nft GOTO cycle must not prove caller remainder unreachable: %#v", got) }
 }
+
+func TestIPTablesOrphanChainMarkIsNotProvenReachable(t *testing.T) {
+	raw := "*mangle\n:PREROUTING ACCEPT [0:0]\n:ORPHAN - [0:0]\n-A ORPHAN -j MARK --set-mark 0x51\nCOMMIT\n"
+	got := extractNetworkFirewallMarkProvenance(raw, "iptables")
+	if len(got) != 1 || got[0].Reachability != "not-proven-reachable" { t.Fatalf("orphan user chain must not be reported as hook-reachable: %#v", got) }
+}
+
+func TestIPTablesMultiHopChainIsReachableFromHook(t *testing.T) {
+	raw := "*mangle\n:PREROUTING ACCEPT [0:0]\n:LEVEL1 - [0:0]\n:LEVEL2 - [0:0]\n-A PREROUTING -j LEVEL1\n-A LEVEL1 -j LEVEL2\n-A LEVEL2 -j MARK --set-mark 0x52\nCOMMIT\n"
+	got := extractNetworkFirewallMarkProvenance(raw, "iptables")
+	if len(got) != 1 || got[0].Reachability != "reachable-from-hook" || !containsNetworkString(got[0].ReachableHooks, "prerouting") { t.Fatalf("multi-hop chain was not propagated from hook: %#v", got) }
+}
+
+func TestNFTOrphanChainMarkIsNotProvenReachable(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"orphan"}},
+		{"rule":{"family":"inet","table":"mangle","chain":"orphan","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":91}}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || got[0].Reachability != "not-proven-reachable" { t.Fatalf("orphan nft chain must not be reported as hook-reachable: %#v", got) }
+}
+
+func TestNFTMultiHopChainIsReachableFromHook(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"level1"}},
+		{"chain":{"family":"inet","table":"mangle","name":"level2"}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"jump":{"target":"level1"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"level1","expr":[{"jump":{"target":"level2"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"level2","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":92}}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || got[0].Reachability != "reachable-from-hook" || !containsNetworkString(got[0].ReachableHooks, "prerouting") { t.Fatalf("multi-hop nft chain was not propagated from hook: %#v", got) }
+}
