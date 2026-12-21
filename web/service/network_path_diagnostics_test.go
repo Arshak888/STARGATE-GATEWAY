@@ -627,3 +627,24 @@ func TestNFTJumpCycleDoesNotBlockCallerRemainder(t *testing.T) {
 	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
 	if len(got) != 1 || got[0].Value != "89" || got[0].Reachability != "reachable-from-hook" { t.Fatalf("recursive nft JUMP cycle must not prove caller remainder unreachable: %#v", got) }
 }
+
+func TestIPTablesGotoCycleDoesNotBlockCallerRemainder(t *testing.T) {
+	raw := "*mangle\n:PREROUTING ACCEPT [0:0]\n:LOOP_A - [0:0]\n:LOOP_B - [0:0]\n-A PREROUTING -j LOOP_A\n-A PREROUTING -j MARK --set-mark 0x4a\n-A LOOP_A -g LOOP_B\n-A LOOP_B -g LOOP_A\n-A LOOP_B -j ACCEPT\nCOMMIT\n"
+	got := extractNetworkFirewallMarkProvenance(raw, "iptables")
+	if len(got) != 1 || got[0].Value != "0x4a" || got[0].Reachability != "reachable-from-hook" { t.Fatalf("recursive GOTO cycle must not prove caller remainder unreachable: %#v", got) }
+}
+
+func TestNFTGotoCycleDoesNotBlockCallerRemainder(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"loop_a"}},
+		{"chain":{"family":"inet","table":"mangle","name":"loop_b"}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"jump":{"target":"loop_a"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":90}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"loop_a","expr":[{"goto":{"target":"loop_b"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"loop_b","expr":[{"goto":{"target":"loop_a"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"loop_b","expr":[{"accept":null}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || got[0].Value != "90" || got[0].Reachability != "reachable-from-hook" { t.Fatalf("recursive nft GOTO cycle must not prove caller remainder unreachable: %#v", got) }
+}
