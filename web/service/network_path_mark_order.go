@@ -61,6 +61,45 @@ func unconditionalIPTablesVerdict(line string) string {
 	return ""
 }
 
+func unconditionalIPTablesJumpTarget(line string) string {
+	fields := strings.Fields(line)
+	if len(fields) != 4 || fields[0] != "-A" || fields[2] != "-j" {
+		return ""
+	}
+	target := strings.ToUpper(fields[3])
+	switch target {
+	case "ACCEPT", "DROP", "REJECT", "RETURN":
+		return ""
+	}
+	return fields[3]
+}
+
+func unconditionalNFTJumpTarget(exprs []any) string {
+	if len(exprs) == 0 {
+		return ""
+	}
+	for index, expression := range exprs {
+		item, ok := expression.(map[string]any)
+		if !ok {
+			return ""
+		}
+		if target, ok := item["jump"].(map[string]any); ok && index == len(exprs)-1 {
+			return networkValue(target["target"])
+		}
+		if len(item) != 1 {
+			return ""
+		}
+		if _, ok := item["counter"]; ok {
+			continue
+		}
+		if _, ok := item["log"]; ok {
+			continue
+		}
+		return ""
+	}
+	return ""
+}
+
 func unconditionalNFTVerdict(exprs []any) string {
 	if len(exprs) == 0 { return "" }
 	for index, expression := range exprs {
@@ -163,7 +202,7 @@ func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 						edges=append(edges,networkFirewallMarkEdge{from:key,to:table+"/"+match[1]})
 						if !strings.Contains(line," -g ") {
 							verdict:=chainTerminal[table+"/"+match[1]]
-							if (verdict=="ACCEPT" || verdict=="DROP" || verdict=="REJECT") && !chainMayReturn[table+"/"+match[1]] { blockedAt[key]=indices[key]; blockedBy[key]="JUMP "+match[1]+" -> "+verdict }
+							if match[1] == unconditionalIPTablesJumpTarget(line) && (verdict=="ACCEPT" || verdict=="DROP" || verdict=="REJECT") && !chainMayReturn[table+"/"+match[1]] { blockedAt[key]=indices[key]; blockedBy[key]="JUMP "+match[1]+" -> "+verdict }
 						}
 					}
 				}
@@ -266,7 +305,7 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 					if target,ok:=item[verb].(map[string]any); ok {
 						if name:=networkValue(target["target"]); name!="" {
 							edges=append(edges,networkFirewallMarkEdge{from:key,to:family+"/"+table+"/"+name})
-							if verb=="jump" {
+							if verb=="jump" && name == unconditionalNFTJumpTarget(exprs) {
 								verdict:=chainTerminal[family+"/"+table+"/"+name]
 								if (verdict=="ACCEPT" || verdict=="DROP" || verdict=="REJECT") && !chainMayReturn[family+"/"+table+"/"+name] { blockedAt[key]=indices[key]; blockedBy[key]="JUMP "+name+" -> "+verdict }
 							}
