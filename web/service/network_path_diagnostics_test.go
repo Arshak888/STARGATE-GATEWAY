@@ -497,3 +497,25 @@ func TestNFTUnconditionalAcceptBeforeReturnStillBlocksCaller(t *testing.T) {
 		t.Fatalf("a later conditional RETURN must not undo an earlier unconditional ACCEPT: %#v", got)
 	}
 }
+
+func TestIPTablesConditionalJumpToTerminalChainDoesNotBlockCallerRemainder(t *testing.T) {
+	raw := "*mangle\n:PREROUTING ACCEPT [0:0]\n:STOP - [0:0]\n-A PREROUTING -p tcp -j STOP\n-A PREROUTING -j MARK --set-mark 0x45\n-A STOP -j ACCEPT\nCOMMIT\n"
+	got := extractNetworkFirewallMarkProvenance(raw, "iptables")
+	if len(got) != 1 || got[0].Value != "0x45" || got[0].Reachability != "reachable-from-hook" {
+		t.Fatalf("conditional jump must not block caller continuation for non-matching packets: %#v", got)
+	}
+}
+
+func TestNFTConditionalJumpToTerminalChainDoesNotBlockCallerRemainder(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"stop"}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"match":{"left":{"meta":{"key":"l4proto"}},"op":"==","right":"tcp"}},{"jump":{"target":"stop"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":85}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"stop","expr":[{"accept":null}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || got[0].Value != "85" || got[0].Reachability != "reachable-from-hook" {
+		t.Fatalf("conditional nft jump must not block caller continuation for non-matching packets: %#v", got)
+	}
+}
