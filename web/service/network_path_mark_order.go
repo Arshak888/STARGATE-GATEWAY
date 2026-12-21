@@ -166,23 +166,59 @@ func classifyFirewallMarkEvidence(backend, table, chain, hook, priority string) 
 // cycle is deliberately suppressed: a flat chain graph cannot safely model
 // the runtime call-stack behavior of recursive firewall traversal.
 func networkFirewallCycleNodes(edges map[string][]string) map[string]bool {
+	// Kosaraju's algorithm keeps cycle detection linear in the chain graph.
+	// Iterative DFS avoids recursion depth risks on large imported rulesets.
+	type frame struct { node string; next int }
+	adj := make(map[string][]string, len(edges))
+	reverse := make(map[string][]string, len(edges))
 	nodes := make(map[string]bool)
 	for from, targets := range edges {
 		nodes[from] = true
-		for _, target := range targets { nodes[target] = true }
+		for _, target := range targets {
+			nodes[target] = true
+			adj[from] = append(adj[from], target)
+			reverse[target] = append(reverse[target], from)
+		}
 	}
-	cyclic := make(map[string]bool)
+	visited := make(map[string]bool, len(nodes))
+	order := make([]string, 0, len(nodes))
 	for start := range nodes {
-		seen := map[string]bool{}
-		stack := append([]string(nil), edges[start]...)
-		for len(stack) > 0 {
-			last := len(stack)-1
-			current := stack[last]
-			stack = stack[:last]
-			if current == start { cyclic[start] = true; break }
-			if seen[current] { continue }
-			seen[current] = true
-			stack = append(stack, edges[current]...)
+		if visited[start] { continue }
+		visited[start] = true
+		stack := []frame{{node:start}}
+		for len(stack)>0 {
+			top := &stack[len(stack)-1]
+			if top.next < len(adj[top.node]) {
+				next := adj[top.node][top.next]
+				top.next++
+				if !visited[next] { visited[next]=true; stack=append(stack,frame{node:next}) }
+				continue
+			}
+			order=append(order,top.node)
+			stack=stack[:len(stack)-1]
+		}
+	}
+	visited = make(map[string]bool, len(nodes))
+	cyclic := make(map[string]bool)
+	for i:=len(order)-1;i>=0;i-- {
+		start:=order[i]
+		if visited[start] { continue }
+		component:=[]string{}
+		stack:=[]string{start}
+		visited[start]=true
+		for len(stack)>0 {
+			node:=stack[len(stack)-1]
+			stack=stack[:len(stack)-1]
+			component=append(component,node)
+			for _,next:=range reverse[node] {
+				if !visited[next] { visited[next]=true; stack=append(stack,next) }
+			}
+		}
+		if len(component)>1 {
+			for _,node:=range component { cyclic[node]=true }
+		} else if len(component)==1 {
+			node:=component[0]
+			for _,target:=range adj[node] { if target==node { cyclic[node]=true; break } }
 		}
 	}
 	return cyclic
