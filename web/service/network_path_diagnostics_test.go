@@ -683,3 +683,46 @@ func TestNFTMultiHopChainIsReachableFromHook(t *testing.T) {
 	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
 	if len(got) != 1 || got[0].Reachability != "reachable-from-hook" || !containsNetworkString(got[0].ReachableHooks, "prerouting") { t.Fatalf("multi-hop nft chain was not propagated from hook: %#v", got) }
 }
+
+
+func TestPropagateFirewallHookReachabilityUsesAllOriginsAcrossCycles(t *testing.T) {
+	hooks := map[string][]string{
+		"pre": {"prerouting"},
+		"out": {"output"},
+	}
+	edges := []networkFirewallMarkEdge{
+		{from:"pre",to:"shared"},
+		{from:"out",to:"shared"},
+		{from:"shared",to:"tail"},
+		{from:"tail",to:"shared"},
+	}
+	propagateFirewallHookReachability(hooks, edges)
+	if !containsNetworkString(hooks["tail"], "prerouting") || !containsNetworkString(hooks["tail"], "output") {
+		t.Fatalf("shared cyclic chain lost one originating hook: %#v", hooks)
+	}
+	if len(hooks["shared"]) != 2 || len(hooks["tail"]) != 2 {
+		t.Fatalf("cycle propagation duplicated or dropped hook contexts: %#v", hooks)
+	}
+}
+
+func TestBuildNetworkNFTHookContextsPropagatesSharedOriginsThroughCycle(t *testing.T) {
+	chains := map[string]networkFirewallChainInfo{
+		"inet/mangle/pre": {hook:"prerouting", priority:"-150", chainType:"filter"},
+		"inet/mangle/out": {hook:"output", priority:"-150", chainType:"route"},
+		"inet/mangle/shared": {},
+		"inet/mangle/tail": {},
+	}
+	edges := []networkFirewallMarkEdge{
+		{from:"inet/mangle/pre",to:"inet/mangle/shared"},
+		{from:"inet/mangle/out",to:"inet/mangle/shared"},
+		{from:"inet/mangle/shared",to:"inet/mangle/tail"},
+		{from:"inet/mangle/tail",to:"inet/mangle/shared"},
+	}
+	got := buildNetworkNFTHookContexts(chains, edges)
+	if len(got["inet/mangle/tail"]) != 2 {
+		t.Fatalf("expected both base-chain contexts at tail, got %#v", got["inet/mangle/tail"])
+	}
+	if got["inet/mangle/tail"][0].baseChain == got["inet/mangle/tail"][1].baseChain {
+		t.Fatalf("distinct origins collapsed into one context: %#v", got["inet/mangle/tail"])
+	}
+}
