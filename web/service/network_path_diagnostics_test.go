@@ -543,3 +543,28 @@ func TestNFTNestedUnconditionalJumpTerminalBlocksCallerRemainder(t *testing.T) {
 		t.Fatalf("nested nft ACCEPT did not propagate to caller: %#v", got)
 	}
 }
+
+
+func TestIPTablesNestedGotoAcceptPropagatesThroughJump(t *testing.T) {
+	raw := "*mangle\\n:PREROUTING ACCEPT [0:0]\\n:LEVEL1 - [0:0]\\n:LEVEL2 - [0:0]\\n-A PREROUTING -j LEVEL1\\n-A PREROUTING -j MARK --set-mark 0x47\\n-A LEVEL1 -g LEVEL2\\n-A LEVEL2 -j ACCEPT\\nCOMMIT\\n"
+	got := extractNetworkFirewallMarkProvenance(raw, "iptables")
+	if len(got) != 1 || got[0].Reachability != "blocked-in-chain" || !strings.Contains(got[0].BlockedBy, "LEVEL1 -> ACCEPT") {
+		t.Fatalf("nested GOTO ACCEPT did not propagate through caller JUMP: %#v", got)
+	}
+}
+
+func TestNFTNestedGotoAcceptPropagatesThroughJump(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"mangle","name":"pre","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"level1"}},
+		{"chain":{"family":"inet","table":"mangle","name":"level2"}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"jump":{"target":"level1"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"pre","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":87}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"level1","expr":[{"goto":{"target":"level2"}}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"level2","expr":[{"accept":null}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || got[0].Reachability != "blocked-in-chain" || !strings.Contains(got[0].BlockedBy, "level1 -> ACCEPT") {
+		t.Fatalf("nested nft GOTO ACCEPT did not propagate through caller JUMP: %#v", got)
+	}
+}
