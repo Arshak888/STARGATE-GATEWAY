@@ -549,33 +549,66 @@ func buildNetworkNFTHookContexts(chains map[string]networkFirewallChainInfo, edg
 		}
 		contexts[key]=items
 	}
-	changed:=true
-	for pass:=0; changed && pass<=len(edges); pass++ {
-		changed=false
-		for _,edge:=range edges {
-			for _,ctx:=range contexts[edge.from] {
-				found:=false
-				for _,existing:=range contexts[edge.to] { if existing.baseChain==ctx.baseChain && existing.hook==ctx.hook { found=true; break } }
-				if !found { contexts[edge.to]=append(contexts[edge.to],ctx); changed=true }
-			}
+	// Propagate each originating base-chain context with a work queue. This
+	// avoids repeated whole-graph scans and reaches a fixed point in O(V+E)
+	// per distinct hook context, including shared chains and cycles.
+	adj:=map[string][]string{}
+	for _,edge:=range edges { adj[edge.from]=append(adj[edge.from],edge.to) }
+	type queuedContext struct { chain string; ctx networkFirewallHookContext }
+	queue:=[]queuedContext{}
+	seen:=map[string]bool{}
+	contextKey:=func(chain string,ctx networkFirewallHookContext) string { return chain+"\\x00"+ctx.baseChain+"\\x00"+ctx.hook }
+	for chain,items:=range contexts {
+		for _,ctx:=range items {
+			key:=contextKey(chain,ctx)
+			if !seen[key] { seen[key]=true; queue=append(queue,queuedContext{chain:chain,ctx:ctx}) }
 		}
 	}
-	for key,items:=range contexts { sort.Slice(items,func(i,j int) bool { if items[i].hook!=items[j].hook { return items[i].hook<items[j].hook }; if items[i].priorityKnown!=items[j].priorityKnown { return items[i].priorityKnown }; if items[i].priorityValue!=items[j].priorityValue { return items[i].priorityValue<items[j].priorityValue }; return items[i].baseChain<items[j].baseChain }); contexts[key]=items }
+	for head:=0;head<len(queue);head++ {
+		current:=queue[head]
+		for _,target:=range adj[current.chain] {
+			key:=contextKey(target,current.ctx)
+			if seen[key] { continue }
+			seen[key]=true
+			contexts[target]=append(contexts[target],current.ctx)
+			queue=append(queue,queuedContext{chain:target,ctx:current.ctx})
+		}
+	}
+	for key,items:=range contexts {
+		sort.Slice(items,func(i,j int) bool {
+			if items[i].hook!=items[j].hook { return items[i].hook<items[j].hook }
+			if items[i].priorityKnown!=items[j].priorityKnown { return items[i].priorityKnown }
+			if items[i].priorityValue!=items[j].priorityValue { return items[i].priorityValue<items[j].priorityValue }
+			return items[i].baseChain<items[j].baseChain
+		})
+		contexts[key]=items
+	}
 	return contexts
 }
 
 func propagateFirewallHookReachability(hooks map[string][]string, edges []networkFirewallMarkEdge) {
-	changed:=true
-	for pass:=0; changed && pass<=len(edges); pass++ {
-		changed=false
-		for _,edge:=range edges {
-			for _,hook:=range hooks[edge.from] {
-				if !containsNetworkString(hooks[edge.to],hook) {
-					hooks[edge.to]=append(hooks[edge.to],hook); changed=true
-				}
-			}
+	adj:=map[string][]string{}
+	for _,edge:=range edges { adj[edge.from]=append(adj[edge.from],edge.to) }
+	type state struct { chain,hook string }
+	queue:=[]state{}
+	seen:=map[string]bool{}
+	for chain,items:=range hooks {
+		for _,hook:=range items {
+			key:=chain+"\\x00"+hook
+			if !seen[key] { seen[key]=true; queue=append(queue,state{chain:chain,hook:hook}) }
 		}
 	}
+	for head:=0;head<len(queue);head++ {
+		current:=queue[head]
+		for _,target:=range adj[current.chain] {
+			key:=target+"\\x00"+current.hook
+			if seen[key] { continue }
+			seen[key]=true
+			hooks[target]=append(hooks[target],current.hook)
+			queue=append(queue,state{chain:target,hook:current.hook})
+		}
+	}
+	for chain:=range hooks { sort.Strings(hooks[chain]) }
 }
 
 func containsNetworkString(values []string, value string) bool {
