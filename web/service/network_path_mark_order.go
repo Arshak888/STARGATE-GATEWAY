@@ -207,6 +207,7 @@ func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 	blockedAt := map[string]int{}
 	blockedBy := map[string]string{}
 	chainTerminal := map[string]string{}
+	chainStopped := map[string]bool{}
 	chainMayReturn := map[string]bool{}
 	unconditionalJumpEdges := map[string][]string{}
 	preTable := ""
@@ -217,11 +218,12 @@ func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		preFields := strings.Fields(preLine)
 		if len(preFields) < 3 { continue }
 		preKey := preTable + "/" + preFields[1]
-		if chainTerminal[preKey] != "" { continue }
+		if chainStopped[preKey] { continue }
 		if verdict := unconditionalIPTablesVerdict(preLine); verdict != "" {
 			if verdict == "GOTO" {
 				if target := unconditionalIPTablesGotoTarget(preLine); target != "" { unconditionalJumpEdges[preKey] = append(unconditionalJumpEdges[preKey], preTable+"/"+target) }
 			} else { chainTerminal[preKey] = verdict }
+			chainStopped[preKey] = true
 			continue
 		}
 		if strings.Contains(preLine, "-j RETURN") || strings.Contains(preLine, "-g RETURN") {
@@ -317,6 +319,7 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 	blockedAt:=map[string]int{}
 	blockedBy:=map[string]string{}
 	chainTerminal:=map[string]string{}
+	chainStopped:=map[string]bool{}
 	chainMayReturn:=map[string]bool{}
 	unconditionalJumpEdges:=map[string][]string{}
 	baseChainFirstVerdict:=map[string]string{}
@@ -327,11 +330,12 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		key:=networkValue(rule["family"])+"/"+networkValue(rule["table"])+"/"+networkValue(rule["chain"])
 		exprs,_:=rule["expr"].([]any)
 		if _,exists:=baseChainFirstVerdict[key]; !exists { baseChainFirstVerdict[key]=unconditionalNFTVerdict(exprs) }
-		if chainTerminal[key] != "" { continue }
+		if chainStopped[key] { continue }
 		if verdict := unconditionalNFTVerdict(exprs); verdict != "" {
 			if verdict == "GOTO" {
 				if target := unconditionalNFTGotoTarget(exprs); target != "" { unconditionalJumpEdges[key] = append(unconditionalJumpEdges[key], networkValue(rule["family"])+"/"+networkValue(rule["table"])+"/"+target) }
 			} else { chainTerminal[key] = verdict }
+			chainStopped[key] = true
 			continue
 		}
 		for _,expr:=range exprs {
