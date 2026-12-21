@@ -173,6 +173,12 @@ func propagateUnconditionalJumpTerminals(terminals map[string]string, mayReturn 
 				continue
 			}
 			for _, target := range targets {
+				// A conditional RETURN in the target leaves a path back to
+				// the caller, so a later terminal verdict cannot prove that
+				// the caller's remaining rules are unreachable.
+				if mayReturn[target] {
+					continue
+				}
 				verdict := effective[target]
 				if verdict == "ACCEPT" || verdict == "DROP" || verdict == "REJECT" {
 					effective[caller] = verdict
