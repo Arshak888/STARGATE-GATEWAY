@@ -161,24 +161,45 @@ func classifyFirewallMarkEvidence(backend, table, chain, hook, priority string) 
 	return "chain-local", "order-not-established"
 }
 
+// networkFirewallCycleNodes identifies every chain that participates in a
+// directed unconditional jump/goto cycle. Terminal propagation across such a
+// cycle is deliberately suppressed: a flat chain graph cannot safely model
+// the runtime call-stack behavior of recursive firewall traversal.
+func networkFirewallCycleNodes(edges map[string][]string) map[string]bool {
+	nodes := make(map[string]bool)
+	for from, targets := range edges {
+		nodes[from] = true
+		for _, target := range targets { nodes[target] = true }
+	}
+	cyclic := make(map[string]bool)
+	for start := range nodes {
+		seen := map[string]bool{}
+		stack := append([]string(nil), edges[start]...)
+		for len(stack) > 0 {
+			last := len(stack)-1
+			current := stack[last]
+			stack = stack[:last]
+			if current == start { cyclic[start] = true; break }
+			if seen[current] { continue }
+			seen[current] = true
+			stack = append(stack, edges[current]...)
+		}
+	}
+	return cyclic
+}
+
 func propagateUnconditionalJumpTerminals(terminals map[string]string, mayReturn map[string]bool, edges map[string][]string) map[string]string {
 	effective := make(map[string]string, len(terminals))
-	for key, verdict := range terminals {
-		effective[key] = verdict
-	}
+	for key, verdict := range terminals { effective[key] = verdict }
+	cyclic := networkFirewallCycleNodes(edges)
 	for pass := 0; pass <= len(edges); pass++ {
 		changed := false
 		for caller, targets := range edges {
-			if effective[caller] != "" || mayReturn[caller] {
-				continue
-			}
+			if effective[caller] != "" || mayReturn[caller] || cyclic[caller] { continue }
 			for _, target := range targets {
-				// A conditional RETURN in the target leaves a path back to
-				// the caller, so a later terminal verdict cannot prove that
-				// the caller's remaining rules are unreachable.
-				if mayReturn[target] {
-					continue
-				}
+				// A conditional RETURN or a recursive cycle leaves a path
+				// whose caller continuation cannot be ruled unreachable.
+				if mayReturn[target] || cyclic[target] { continue }
 				verdict := effective[target]
 				if verdict == "ACCEPT" || verdict == "DROP" || verdict == "REJECT" {
 					effective[caller] = verdict
@@ -187,9 +208,7 @@ func propagateUnconditionalJumpTerminals(terminals map[string]string, mayReturn 
 				}
 			}
 		}
-		if !changed {
-			break
-		}
+		if !changed { break }
 	}
 	return effective
 }
@@ -239,6 +258,7 @@ func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 			unconditionalJumpEdges[preKey] = append(unconditionalJumpEdges[preKey], preTable+"/"+target)
 		}
 	}
+	cycleChains := networkFirewallCycleNodes(unconditionalJumpEdges)
 	effectiveChainTerminal := propagateUnconditionalJumpTerminals(chainTerminal, chainMayReturn, unconditionalJumpEdges)
 	type pending struct { evidence NetworkFirewallMarkEvidence; chainKey string }
 	var pendingEvidence []pending
@@ -265,7 +285,7 @@ func extractIPTablesMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 						edges=append(edges,networkFirewallMarkEdge{from:key,to:table+"/"+match[1]})
 						if !strings.Contains(line," -g ") {
 							verdict:=effectiveChainTerminal[table+"/"+match[1]]
-							if match[1] == unconditionalIPTablesJumpTarget(line) && (verdict=="ACCEPT" || verdict=="DROP" || verdict=="REJECT") && !chainMayReturn[table+"/"+match[1]] { blockedAt[key]=indices[key]; blockedBy[key]="JUMP "+match[1]+" -> "+verdict }
+							if match[1] == unconditionalIPTablesJumpTarget(line) && (verdict=="ACCEPT" || verdict=="DROP" || verdict=="REJECT") && !chainMayReturn[table+"/"+match[1]] && !cycleChains[table+"/"+match[1]] { blockedAt[key]=indices[key]; blockedBy[key]="JUMP "+match[1]+" -> "+verdict }
 						}
 					}
 				}
@@ -359,6 +379,7 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		chains[key]=networkFirewallChainInfo{hook:networkValue(chain["hook"]),priority:networkValue(chain["prio"]),chainType:networkValue(chain["type"])}
 		known[key]=true
 	}
+	cycleChains:=networkFirewallCycleNodes(unconditionalJumpEdges)
 	effectiveChainTerminal:=propagateUnconditionalJumpTerminals(chainTerminal,chainMayReturn,unconditionalJumpEdges)
 	type pending struct { evidence NetworkFirewallMarkEvidence; key string }
 	var pendingEvidence []pending
@@ -379,7 +400,7 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 							edges=append(edges,networkFirewallMarkEdge{from:key,to:family+"/"+table+"/"+name})
 							if verb=="jump" && name == unconditionalNFTJumpTarget(exprs) {
 								verdict:=effectiveChainTerminal[family+"/"+table+"/"+name]
-								if (verdict=="ACCEPT" || verdict=="DROP" || verdict=="REJECT") && !chainMayReturn[family+"/"+table+"/"+name] { blockedAt[key]=indices[key]; blockedBy[key]="JUMP "+name+" -> "+verdict }
+								if (verdict=="ACCEPT" || verdict=="DROP" || verdict=="REJECT") && !chainMayReturn[family+"/"+table+"/"+name] && !cycleChains[family+"/"+table+"/"+name] { blockedAt[key]=indices[key]; blockedBy[key]="JUMP "+name+" -> "+verdict }
 							}
 						}
 					}
