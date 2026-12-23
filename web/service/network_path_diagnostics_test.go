@@ -753,3 +753,19 @@ func TestNFTBaseChainPriorityOrderingSpansTablesWithinSameFamily(t *testing.T) {
 		t.Fatalf("same-family cross-table priority barrier was not detected: %#v", got)
 	}
 }
+
+
+func TestNFTSamePriorityPeersAreScopedToProtocolFamily(t *testing.T) {
+	chains := map[string]networkFirewallChainInfo{
+		"ip/filter/pre_ip": {family:"ip", hook:"prerouting", priority:"-150"},
+		"inet/mangle/pre_inet": {family:"inet", hook:"prerouting", priority:"-150"},
+		"inet/filter/pre_inet_peer": {family:"inet", hook:"prerouting", priority:"-150"},
+	}
+	got := buildNetworkNFTHookContexts(chains, nil)
+	if len(got["inet/mangle/pre_inet"]) != 1 || len(got["inet/mangle/pre_inet"][0].peers) != 1 || got["inet/mangle/pre_inet"][0].peers[0] != "inet/filter/pre_inet_peer" {
+		t.Fatalf("same-priority peers crossed protocol-family boundary: %#v", got["inet/mangle/pre_inet"])
+	}
+	if len(got["ip/filter/pre_ip"]) != 1 || len(got["ip/filter/pre_ip"][0].peers) != 0 {
+		t.Fatalf("IPv4 chain incorrectly inherited inet peer: %#v", got["ip/filter/pre_ip"])
+	}
+}
