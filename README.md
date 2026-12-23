@@ -74,7 +74,17 @@ A VPS-side test measures the path from that VPS. It cannot, by itself, prove how
 
 ## Current status
 
-Stable Stargate UI source import is complete on the `integration/stargate-ui-base` branch at the pinned upstream commit recorded in `UPSTREAM_BASE.md`. The next gate is automated baseline formatting, Go tests, and application build verification. FilterNet integration has not yet been merged into the application. No production server has been changed.
+The `integration/stargate-ui-base` branch contains the imported Stargate UI application and the first integrated Gateway capabilities:
+
+- FilterNet v2.4.0 Go diagnostics vendored as an internal library, with its MIT notice preserved.
+- Super-admin network diagnostics and read-only VPS, deep inbound/TLS, runtime, dependency, service-health, and protocol-readiness audits.
+- Inbound generation for the currently supported Xray profiles, using Stargate's existing inbound lifecycle and account/client management.
+- Network path inspection, inbound-to-egress mapping, VPN/SSH tunnel topology, live interface/carrier health, and conservative firewall/routing correlation.
+- CI build and focused regression coverage; the latest network firewall-hook change at `bed78fcd` completed the baseline workflow successfully.
+
+The installer and management-menu update path now target this Gateway repository rather than the stable Stargate UI repository. The release artifact name remains `stargate-ui-amd64` for compatibility with the inherited build/install contract.
+
+**Release status: pre-Alpha.** A tagged Gateway release, clean-VPS installation, first-login verification, protocol smoke tests, backup/restore, and in-place upgrade have not yet been completed. The broad inherited `go test ./...` job remains diagnostic/continue-on-error; a green workflow must not be interpreted as every inherited test passing. Do not use this branch as a production replacement until the release gate is complete.
 
 ## License
 
