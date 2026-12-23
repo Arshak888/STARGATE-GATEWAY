@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -51,6 +52,7 @@ jobs:
           sha256sum build/out/stargate-ui-amd64 > build/out/stargate-ui-amd64.sha256
 
       - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
