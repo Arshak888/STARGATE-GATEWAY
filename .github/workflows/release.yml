@@ -1,0 +1,61 @@
+name: Stargate Gateway release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gateway-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout source and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.2"
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libsqlite3-dev curl wget git file
+
+      - name: Verify Docker builder
+        run: docker info
+
+      - name: Build complete amd64 application
+        env:
+          CGO_ENABLED: "1"
+        run: ./build.sh --arch amd64
+
+      - name: Verify release binary
+        run: |
+          test -s build/out/stargate-ui-amd64
+          file build/out/stargate-ui-amd64 | grep -q ELF
+          chmod +x build/out/stargate-ui-amd64
+          sha256sum build/out/stargate-ui-amd64 > build/out/stargate-ui-amd64.sha256
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            build/out/stargate-ui-amd64 \
+            build/out/stargate-ui-amd64.sha256 \
+            --title "Stargate Gateway ${GITHUB_REF_NAME}" \
+            --generate-notes
