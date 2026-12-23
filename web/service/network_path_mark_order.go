@@ -48,7 +48,7 @@ type NetworkFirewallMarkEvidence struct {
 	HookBlockedBy string `json:"hookBlockedBy,omitempty"`
 }
 
-type networkFirewallChainInfo struct { hook, priority, chainType string }
+type networkFirewallChainInfo struct { family, hook, priority, chainType string }
 type networkFirewallHookContext struct { hook, baseChain, priority, chainType string; priorityValue int; priorityKnown bool; peers, earlier, later []string }
 type networkFirewallMarkEdge struct { from, to string }
 
@@ -412,7 +412,7 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 		obj,_:=entry.(map[string]any); chain,_:=obj["chain"].(map[string]any)
 		if chain==nil { continue }
 		key:=networkValue(chain["family"])+"/"+networkValue(chain["table"])+"/"+networkValue(chain["name"])
-		chains[key]=networkFirewallChainInfo{hook:networkValue(chain["hook"]),priority:networkValue(chain["prio"]),chainType:networkValue(chain["type"])}
+		chains[key]=networkFirewallChainInfo{family:networkValue(chain["family"]),hook:networkValue(chain["hook"]),priority:networkValue(chain["prio"]),chainType:networkValue(chain["type"])}
 		known[key]=true
 	}
 	cycleChains:=networkFirewallCycleNodes(unconditionalJumpEdges)
@@ -509,7 +509,7 @@ func nftEarlierBaseChainDrop(chainKey string, contexts []NetworkFirewallHookCont
 		currentPriority, err := strconv.Atoi(current.priority)
 		if err != nil { continue }
 		for key, earlier := range chains {
-			if !strings.EqualFold(earlier.hook, ctx.Hook) || key == ctx.BaseChain { continue }
+			if !strings.EqualFold(earlier.family, current.family) || !strings.EqualFold(earlier.hook, ctx.Hook) || key == ctx.BaseChain { continue }
 			priority, err := strconv.Atoi(earlier.priority)
 			if err != nil || priority >= currentPriority { continue }
 			verdict := firstVerdicts[key]
@@ -540,7 +540,7 @@ func buildNetworkNFTHookContexts(chains map[string]networkFirewallChainInfo, edg
 			peers:=byPriority[items[i].hook+"/"+strconv.Itoa(items[i].priorityValue)]
 			for _,peer:=range peers { if peer!=items[i].baseChain { items[i].peers=append(items[i].peers,peer) } }
 			for otherKey,otherInfo:=range chains {
-				if otherKey==items[i].baseChain || !strings.EqualFold(otherInfo.hook,items[i].hook) { continue }
+				if otherKey==items[i].baseChain || !strings.EqualFold(otherInfo.family, chains[items[i].baseChain].family) || !strings.EqualFold(otherInfo.hook,items[i].hook) { continue }
 				otherPriority,err:=strconv.Atoi(otherInfo.priority); if err!=nil { continue }
 				if otherPriority<items[i].priorityValue { items[i].earlier=append(items[i].earlier,otherKey) }
 				if otherPriority>items[i].priorityValue { items[i].later=append(items[i].later,otherKey) }
