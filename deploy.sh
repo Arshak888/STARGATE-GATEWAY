@@ -2,7 +2,7 @@
 # Stargate UI
 set -euo pipefail
 
-REPO="Arshak888/Stargate-ui"
+REPO="Arshak888/STARGATE-GATEWAY"
 ASSET="stargate-ui-amd64"
 DEST_DIR="/opt/stargate-ui"
 DEST="$DEST_DIR/$ASSET"
@@ -93,7 +93,7 @@ fi
 
 # Preflight
 hr
-printf '%s[%sSTARGATE-UI%s]%s deploy\n' "$B$TEAL" "$GREEN" "$TEAL" "$R"
+printf '%s[%sSTARGATE-GATEWAY%s]%s deploy\n' "$B$TEAL" "$GREEN" "$TEAL" "$R"
 hr
 
 command -v systemctl >/dev/null 2>&1 || die "systemctl not found — this host isn't running systemd."
