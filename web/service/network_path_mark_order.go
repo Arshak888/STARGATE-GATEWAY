@@ -532,12 +532,12 @@ func buildNetworkNFTHookContexts(chains map[string]networkFirewallChainInfo, edg
 		value,err:=strconv.Atoi(info.priority)
 		ctx:=networkFirewallHookContext{hook:hook,baseChain:key,priority:info.priority,chainType:info.chainType,priorityValue:value,priorityKnown:err==nil}
 		contexts[key]=append(contexts[key],ctx)
-		if err==nil { group:=hook+"/"+strconv.Itoa(value); byPriority[group]=append(byPriority[group],key) }
+		if err==nil { group:=info.family+"/"+hook+"/"+strconv.Itoa(value); byPriority[group]=append(byPriority[group],key) }
 	}
 	for key,items:=range contexts {
 		for i:=range items {
 			if !items[i].priorityKnown { continue }
-			peers:=byPriority[items[i].hook+"/"+strconv.Itoa(items[i].priorityValue)]
+			peers:=byPriority[chains[items[i].baseChain].family+"/"+items[i].hook+"/"+strconv.Itoa(items[i].priorityValue)]
 			for _,peer:=range peers { if peer!=items[i].baseChain { items[i].peers=append(items[i].peers,peer) } }
 			for otherKey,otherInfo:=range chains {
 				if otherKey==items[i].baseChain || !strings.EqualFold(otherInfo.family, chains[items[i].baseChain].family) || !strings.EqualFold(otherInfo.hook,items[i].hook) { continue }
