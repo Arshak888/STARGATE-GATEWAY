@@ -417,6 +417,14 @@ func extractNFTMarkProvenance(raw string) []NetworkFirewallMarkEvidence {
 	}
 	cycleChains:=networkFirewallCycleNodes(unconditionalJumpEdges)
 	effectiveChainTerminal:=propagateUnconditionalJumpTerminals(chainTerminal,chainMayReturn,unconditionalJumpEdges)
+	for key, info := range chains {
+		hook := strings.ToLower(info.hook)
+		if hook != "prerouting" && hook != "output" { continue }
+		if baseChainFirstVerdict[key] == "" {
+			verdict := effectiveChainTerminal[key]
+			if verdict == "DROP" || verdict == "REJECT" { baseChainFirstVerdict[key] = verdict }
+		}
+	}
 	type pending struct { evidence NetworkFirewallMarkEvidence; key string }
 	var pendingEvidence []pending
 	for _,entry:=range entries {
