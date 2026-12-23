@@ -574,7 +574,7 @@ else
 fi
 # Record ownership only after the new panel is confirmed active. Future Gateway
 # updates can proceed, while unrelated Stargate UI installs remain protected.
-printf 'Stargate Gateway installed at %s\\n' "$(date -Is)" > "$GATEWAY_MARKER"
+printf 'Stargate Gateway installed at %s\n' "$(date -Is)" > "$GATEWAY_MARKER"
 chmod 0644 "$GATEWAY_MARKER"
 
 if [[ -x "$MENU" ]]; then
