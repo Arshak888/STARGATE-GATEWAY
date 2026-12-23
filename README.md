@@ -84,6 +84,10 @@ The `integration/stargate-ui-base` branch contains the imported Stargate UI appl
 
 The installer and management-menu update path now target this Gateway repository rather than the stable Stargate UI repository. The release artifact name remains `stargate-ui-amd64` for compatibility with the inherited build/install contract.
 
+**Installation isolation:** the inherited install directory and service/menu names are retained for compatibility, so Gateway is not yet a side-by-side installation with stable Stargate UI on the same host. The installer now refuses to overwrite an unmarked existing panel or collide with an existing default `stargate-ui.service`. An intentional migration must explicitly set `ALLOW_STARGATE_UI_MIGRATION=1`; the existing database is backed up before binary replacement. A successful Gateway deployment writes an ownership marker so subsequent Gateway updates are allowed. For the first Alpha install, use a clean VPS.
+
+The tagged release workflow can also be started manually to validate the full amd64 build; manual runs do not publish a release. Publishing is restricted to pushing a version tag matching `v*`.
+
 **Release status: pre-Alpha.** A tagged Gateway release, clean-VPS installation, first-login verification, protocol smoke tests, backup/restore, and in-place upgrade have not yet been completed. The broad inherited `go test ./...` job remains diagnostic/continue-on-error; a green workflow must not be interpreted as every inherited test passing. Do not use this branch as a production replacement until the release gate is complete.
 
 ## License
