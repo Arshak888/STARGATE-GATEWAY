@@ -726,3 +726,30 @@ func TestBuildNetworkNFTHookContextsPropagatesSharedOriginsThroughCycle(t *testi
 		t.Fatalf("distinct origins collapsed into one context: %#v", got["inet/mangle/tail"])
 	}
 }
+
+
+func TestNFTEarlierBaseChainDropDoesNotCrossProtocolFamilies(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"ip","table":"filter","name":"ipv4_early_drop","type":"filter","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"inet_later_mark","type":"mangle","hook":"prerouting","prio":-100}},
+		{"rule":{"family":"ip","table":"filter","chain":"ipv4_early_drop","expr":[{"drop":null}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"inet_later_mark","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":86}}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || got[0].HookBlockedBy != "" || got[0].Reachability != "reachable-from-hook" {
+		t.Fatalf("IPv4 base-chain DROP incorrectly blocked inet hook context: %#v", got)
+	}
+}
+
+func TestNFTBaseChainPriorityOrderingSpansTablesWithinSameFamily(t *testing.T) {
+	raw := `{"nftables":[
+		{"chain":{"family":"inet","table":"filter","name":"early_drop","type":"filter","hook":"prerouting","prio":-150}},
+		{"chain":{"family":"inet","table":"mangle","name":"later_mark","type":"mangle","hook":"prerouting","prio":-100}},
+		{"rule":{"family":"inet","table":"filter","chain":"early_drop","expr":[{"drop":null}]}},
+		{"rule":{"family":"inet","table":"mangle","chain":"later_mark","expr":[{"mangle":{"key":{"meta":{"key":"mark"}},"value":87}}]}}
+	]}`
+	got := extractNetworkFirewallMarkProvenance(raw, "nftables")
+	if len(got) != 1 || !strings.Contains(got[0].HookBlockedBy, "early_drop -> DROP") {
+		t.Fatalf("same-family cross-table priority barrier was not detected: %#v", got)
+	}
+}
