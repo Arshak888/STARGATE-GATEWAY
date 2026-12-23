@@ -33,6 +33,17 @@ jobs:
           cache: true
           cache-dependency-path: go.sum
 
+      - name: Validate build and deployment scripts
+        shell: bash
+        run: |
+          bash -n build.sh deploy.sh stargate-ui.sh
+          grep -Fq 'REPO="Arshak888/STARGATE-GATEWAY"' deploy.sh
+          grep -Fq 'raw.githubusercontent.com/Arshak888/STARGATE-GATEWAY/refs/heads/integration/stargate-ui-base/deploy.sh' stargate-ui.sh
+          if grep -Fq 'raw.githubusercontent.com/Arshak888/Stargate-ui/' stargate-ui.sh; then
+            echo "::error::Gateway management update still points to the stable Stargate UI repository."
+            exit 1
+          fi
+
       - name: Report upstream formatting drift
         shell: bash
         run: |
