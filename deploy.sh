@@ -21,6 +21,8 @@ DL_URL="https://github.com/$REPO/releases/latest/download/$ASSET"
 # The panel keeps its SQLite DB next to the binary (exe dir). Backups go beside it.
 DB="$DEST_DIR/stargate-ui.db"
 BACKUP_DIR="$DEST_DIR/backups"
+GATEWAY_MARKER="$DEST_DIR/.stargate-gateway-install"
+ALLOW_LEGACY_MIGRATION="${ALLOW_STARGATE_UI_MIGRATION:-0}"
 # Real-SSL (Let's Encrypt via acme.sh: Cloudflare DNS-01 or standalone HTTP-01).
 # DEPLOY_DOMAIN / DEPLOY_EMAIL preset these for a non-interactive issuance;
 # otherwise prompted. DEPLOY_CF_TOKEN (+ optional DEPLOY_WILDCARD=1) picks the
@@ -97,6 +99,16 @@ printf '%s[%sSTARGATE-GATEWAY%s]%s deploy\n' "$B$TEAL" "$GREEN" "$TEAL" "$R"
 hr
 
 command -v systemctl >/dev/null 2>&1 || die "systemctl not found — this host isn't running systemd."
+
+# Keep the inherited paths for compatibility, but never mistake a stable Stargate UI
+# installation for a Gateway update. Migration is explicit and the DB is backed up.
+if [[ -e "$DEST" && ! -f "$GATEWAY_MARKER" && "$ALLOW_LEGACY_MIGRATION" != "1" ]]; then
+    die "an existing panel binary is present at $DEST but is not marked as Stargate Gateway. To intentionally migrate this installation (the DB is backed up before replacement), rerun with ALLOW_STARGATE_UI_MIGRATION=1."
+fi
+if [[ ! -e "$DEST" && ! -f "$GATEWAY_MARKER" && "$ALLOW_LEGACY_MIGRATION" != "1" ]] \
+   && systemctl cat "$UNIT_FALLBACK.service" >/dev/null 2>&1; then
+    die "an existing $UNIT_FALLBACK.service is installed on this host. Refusing to collide with it; stop/remove it or explicitly authorize migration with ALLOW_STARGATE_UI_MIGRATION=1."
+fi
 
 arch="$(uname -m)"
 [[ "$arch" == "x86_64" || "$arch" == "amd64" ]] || \
@@ -560,6 +572,11 @@ else
         act "DB backup: ${TEAL}${backup}${R}"
     fi
 fi
+# Record ownership only after the new panel is confirmed active. Future Gateway
+# updates can proceed, while unrelated Stargate UI installs remain protected.
+printf 'Stargate Gateway installed at %s\\n' "$(date -Is)" > "$GATEWAY_MARKER"
+chmod 0644 "$GATEWAY_MARKER"
+
 if [[ -x "$MENU" ]]; then
     act "manage:  ${TEAL}stargate-ui${R}  (update, login, start/stop, Xray, SSL)"
 fi
