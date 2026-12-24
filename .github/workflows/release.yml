@@ -2,6 +2,8 @@ name: Stargate Gateway release
 
 on:
   push:
+    branches:
+      - integration/stargate-ui-base
     tags:
       - "v*"
   workflow_dispatch:
@@ -50,6 +52,18 @@ jobs:
           file build/out/stargate-ui-amd64 | grep -q ELF
           chmod +x build/out/stargate-ui-amd64
           sha256sum build/out/stargate-ui-amd64 > build/out/stargate-ui-amd64.sha256
+
+
+      - name: Upload verified pre-release build
+        if: github.ref == 'refs/heads/integration/stargate-ui-base'
+        uses: actions/upload-artifact@v4
+        with:
+          name: stargate-gateway-amd64-${{ github.sha }}
+          path: |
+            build/out/stargate-ui-amd64
+            build/out/stargate-ui-amd64.sha256
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Publish GitHub release
         if: startsWith(github.ref, 'refs/tags/')
