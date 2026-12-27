@@ -129,6 +129,35 @@ func (a *ServerController) createFullBackup(c *gin.Context) {
 		return
 	}
 
+	// Keep the full-backup retention copy encrypted at rest as well. Only remove
+	// the plaintext archive after its encrypted replacement and checksum exist.
+	localEncryptedPath := filepath.Join(backupDir, strings.TrimSuffix(filepath.Base(archives[0]), ".tar.gz")+".tar.gz.enc")
+	if err := copyBackupFile(encryptedPath, localEncryptedPath); err != nil {
+		_ = os.Remove(encryptedPath)
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Could not store the encrypted backup locally"})
+		return
+	}
+	localChecksum, err := fileSHA256(localEncryptedPath)
+	if err != nil {
+		_ = os.Remove(localEncryptedPath)
+		_ = os.Remove(encryptedPath)
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Could not verify the local encrypted backup"})
+		return
+	}
+	sumLine := localChecksum + "  " + filepath.Base(localEncryptedPath) + "\\n"
+	if err := os.WriteFile(filepath.Join(backupDir, "SHA256SUMS"), []byte(sumLine), 0600); err != nil {
+		_ = os.Remove(localEncryptedPath)
+		_ = os.Remove(encryptedPath)
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Could not write the local backup checksum"})
+		return
+	}
+	if err := os.Remove(archives[0]); err != nil {
+		_ = os.Remove(localEncryptedPath)
+		_ = os.Remove(encryptedPath)
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Could not remove the plaintext backup archive"})
+		return
+	}
+
 	checksum, err := fileSHA256(encryptedPath)
 	if err != nil {
 		_ = os.Remove(encryptedPath)
@@ -204,6 +233,29 @@ func pruneFullBackupDownloads() {
 			_ = os.Remove(file.path)
 		}
 	}
+}
+
+func copyBackupFile(source, destination string) error {
+	in, err := os.Open(source)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	_, copyErr := io.Copy(out, in)
+	closeErr := out.Close()
+	if copyErr != nil {
+		_ = os.Remove(destination)
+		return copyErr
+	}
+	if closeErr != nil {
+		_ = os.Remove(destination)
+		return closeErr
+	}
+	return os.Chmod(destination, 0600)
 }
 
 func fileSHA256(path string) (string, error) {
