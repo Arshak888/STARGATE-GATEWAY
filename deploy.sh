@@ -147,7 +147,11 @@ else
     # Best-effort: read the release tag from the /releases/latest redirect (display only).
     if [[ "$DL" == "curl" ]]; then
         ver="$(curl -sILo /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null \
-               | grep -oE 'tag/[^/[:space:]]+
+               | grep -oE 'tag/[^/[:space:]]+$' | sed 's#tag/##' || true)"
+    fi
+    [[ -n "$ver" ]] && act "latest release: ${GREEN}${ver}${R}" || act "asset: ${GREEN}${ASSET}${R}"
+fi
+
 # Millisecond clock for the transfer rates below. GNU date has %3N; a date
 # without it (busybox) falls back to whole seconds, which only coarsens the rate.
 now_ms() {
