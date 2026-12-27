@@ -144,17 +144,16 @@ func (a *ServerController) createFullBackup(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Could not verify the local encrypted backup"})
 		return
 	}
-	sumLine := localChecksum + "  " + filepath.Base(localEncryptedPath) + "\\n"
-	if err := os.WriteFile(filepath.Join(backupDir, "SHA256SUMS"), []byte(sumLine), 0600); err != nil {
-		_ = os.Remove(localEncryptedPath)
-		_ = os.Remove(encryptedPath)
-		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Could not write the local backup checksum"})
-		return
-	}
 	if err := os.Remove(archives[0]); err != nil {
 		_ = os.Remove(localEncryptedPath)
 		_ = os.Remove(encryptedPath)
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Could not remove the plaintext backup archive"})
+		return
+	}
+	sumLine := localChecksum + "  " + filepath.Base(localEncryptedPath) + "\\n"
+	if err := os.WriteFile(filepath.Join(backupDir, "SHA256SUMS"), []byte(sumLine), 0600); err != nil {
+		_ = os.Remove(encryptedPath)
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Encrypted backup stored locally, but its checksum could not be written"})
 		return
 	}
 
