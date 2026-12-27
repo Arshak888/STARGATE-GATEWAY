@@ -243,11 +243,6 @@ func (s *InboundGeneratorService) Generate(req InboundGeneratorRequest) (*Inboun
 		ClientInfo: clientInfo,
 		PortAvailability: portAvailability,
 		Warnings: warnings,
-		/*Warnings: []string{
-			"This is a draft only. It has not been saved and no listener has been started.",
-			"Customer accounts and credentials are intentionally empty; add them through Stargate Accounts after creating the inbound.",
-			"Port availability and certificate validity are checked by the normal inbound creation/runtime path, not by this preview.",
-		},*/
 	}, nil
 }
 
