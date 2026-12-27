@@ -90,9 +90,22 @@ fi
 # apk archives. Point pkg-config at our static GnuTLS in /usr/local and force
 # --static so gnutls.pc emits its whole transitive static graph (nettle/gmp/…).
 cd /tmp
-wget "https://www.infradead.org/ocserv/download/ocserv-${OCSERV_VER}.tar.xz" \
-  || wget "https://ftp.infradead.org/pub/ocserv/ocserv-${OCSERV_VER}.tar.xz"
-tar xf "ocserv-${OCSERV_VER}.tar.xz"
+OCSERV_ARCHIVE="ocserv-${OCSERV_VER}.tar.xz"
+case "$OCSERV_VER" in
+  1.3.0)
+    # The upstream infradead download hosts intermittently present a broken TLS
+    # certificate chain/SAN from CI runners. Use Debian's pristine upstream
+    # orig tarball mirror and pin its SHA-256 (from the Debian source package).
+    OCSERV_URL="https://deb.debian.org/debian/pool/main/o/ocserv/ocserv_1.3.0.orig.tar.xz"
+    OCSERV_SHA256="5c562c3ea1032065ef43d6075e5722f94ce6a7a780d6a2b4c6d54c1ce3921965"
+    wget -q "$OCSERV_URL" -O "$OCSERV_ARCHIVE"
+    echo "$OCSERV_SHA256  $OCSERV_ARCHIVE" | sha256sum -c -
+    ;;
+  *)
+    wget -q "https://www.infradead.org/ocserv/download/ocserv-${OCSERV_VER}.tar.xz" -O "$OCSERV_ARCHIVE"
+    ;;
+esac
+tar xf "$OCSERV_ARCHIVE"
 cd "ocserv-${OCSERV_VER}"
 
 export PKG_CONFIG_PATH=/usr/local/lib/pkgconfig
