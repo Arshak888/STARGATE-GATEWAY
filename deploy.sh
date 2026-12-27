@@ -345,7 +345,11 @@ if command -v file >/dev/null 2>&1; then
 else
     [[ "$(head -c4 "$tmp")" == $'\x7fELF' ]] || die "downloaded file is not an ELF binary."
 fi
-ok "downloaded $(fmt_bytes "$DL_BYTES") in $(fmt_time "$DL_SECS")  (avg $(fmt_bytes "$DL_RATE")/s)"
+if [[ -n "$LOCAL_BINARY" ]]; then
+    ok "staged verified local build ($(fmt_bytes "$(stat -c %s "$tmp")"))"
+else
+    ok "downloaded $(fmt_bytes "$DL_BYTES") in $(fmt_time "$DL_SECS")  (avg $(fmt_bytes "$DL_RATE")/s)"
+fi
 
 # The panel's systemd unit name, resolved LAZILY (once per call) rather than pinned
 # at the top of the script, because the answer changes underneath us: before the
