@@ -167,8 +167,21 @@ ls -lh /out/ocserv
 # while musl's resolver is self-contained, so looking up the remote gateway keeps
 # working on a host whose libc we know nothing about.
 cd /tmp
-wget -q "https://www.infradead.org/openconnect/download/openconnect-${OPENCONNECT_VER}.tar.gz"
-tar xf "openconnect-${OPENCONNECT_VER}.tar.gz"
+OPENCONNECT_ARCHIVE="openconnect-${OPENCONNECT_VER}.tar.gz"
+case "$OPENCONNECT_VER" in
+  9.21)
+    # Use Debian's pristine upstream orig tarball and verify the published SHA-256.
+    # This avoids intermittent infradead.org TLS/download failures in CI.
+    OPENCONNECT_URL="https://deb.debian.org/debian/pool/main/o/openconnect/openconnect_9.21.orig.tar.gz"
+    OPENCONNECT_SHA256="5b32369467db6e5f317aa1ed12cfcbb81ed00bdbc765450b6bfcbdc300944a58"
+    wget -q "$OPENCONNECT_URL" -O "$OPENCONNECT_ARCHIVE"
+    echo "$OPENCONNECT_SHA256  $OPENCONNECT_ARCHIVE" | sha256sum -c -
+    ;;
+  *)
+    wget -q "https://www.infradead.org/openconnect/download/openconnect-${OPENCONNECT_VER}.tar.gz" -O "$OPENCONNECT_ARCHIVE"
+    ;;
+esac
+tar xf "$OPENCONNECT_ARCHIVE"
 cd "openconnect-${OPENCONNECT_VER}"
 
 # The compiled-in vpnc-script default is a FIXED absolute path rather than the
