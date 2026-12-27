@@ -51,7 +51,12 @@ func (a *ServerController) createFullBackup(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "msg": "Use a passphrase between 16 and 1024 bytes without line breaks"})
 		return
 	}
-	defer func() {\n\t\tfor i := range passphraseBytes { passphraseBytes[i] = 0 }\n\t\treq.Passphrase = ""\n\t}()
+	defer func() {
+		for i := range passphraseBytes {
+			passphraseBytes[i] = 0
+		}
+		req.Passphrase = ""
+	}()
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Minute)
 	defer cancel()
