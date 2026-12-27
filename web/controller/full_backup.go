@@ -51,7 +51,7 @@ func (a *ServerController) createFullBackup(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "msg": "Use a passphrase between 16 and 1024 bytes without line breaks"})
 		return
 	}
-	defer func() { req.Passphrase = "" }()
+	defer func() {\n\t\tfor i := range passphraseBytes { passphraseBytes[i] = 0 }\n\t\treq.Passphrase = ""\n\t}()
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Minute)
 	defer cancel()
@@ -110,16 +110,11 @@ func (a *ServerController) createFullBackup(c *gin.Context) {
 		return
 	}
 
-	// OpenSSL's PBKDF2-based AES-256-CBC format is interoperable with OpenSSL
-	// on Windows, macOS, and Linux. The passphrase is supplied over stdin, never
-	// as a process argument or in a URL.
-	encryptCmd := exec.CommandContext(ctx, "openssl", "enc", "-aes-256-cbc", "-salt",
-		"-pbkdf2", "-iter", "600000", "-md", "sha256", "-pass", "stdin",
-		"-in", archives[0], "-out", encryptedPath)
-	encryptCmd.Stdin = strings.NewReader(req.Passphrase + "\n")
-	if output, err := encryptCmd.CombinedOutput(); err != nil {
+	// Encrypt in-process with chunked AES-256-GCM. Every chunk and the
+	// authenticated terminal marker are verified on restore; unlike CBC this
+	// format detects wrong passphrases, modification, and truncation.
+	if err := encryptFullBackupFile(archives[0], encryptedPath, req.Passphrase); err != nil {
 		_ = os.Remove(encryptedPath)
-		_ = output
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "msg": "Could not encrypt the backup"})
 		return
 	}
