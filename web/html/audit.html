@@ -276,6 +276,17 @@
         <p>[[ (report.listeningUdpPorts || []).join(', ') || 'None detected / unavailable' ]]</p>
       </div>
     </div>
+    <div class="audit-grid" style="margin-top:12px">
+      <div class="audit-panel">
+        <div class="audit-muted">Audit posture (heuristic)</div>
+        <strong style="font-size:24px">[[ auditSummary.label ]]</strong>
+        <div class="audit-muted">[[ auditSummary.score ]] / 100 · Informational triage score, not a security certification.</div>
+      </div>
+      <div class="audit-panel"><div class="audit-muted">Critical findings</div><strong style="font-size:24px">[[ auditSummary.critical ]]</strong></div>
+      <div class="audit-panel"><div class="audit-muted">Warnings</div><strong style="font-size:24px">[[ auditSummary.warning ]]</strong></div>
+      <div class="audit-panel"><div class="audit-muted">Informational</div><strong style="font-size:24px">[[ auditSummary.info ]]</strong></div>
+      <div class="audit-panel"><div class="audit-muted">Collection warnings</div><strong style="font-size:24px">[[ (report.warnings || []).length ]]</strong></div>
+    </div>
     <div class="audit-panel" style="margin-top:12px">
       <h3>Findings and recommendations</h3>
       <div v-for="finding in report.findings" :key="finding.code" style="padding:10px 0;border-bottom:1px solid var(--border,rgba(128,128,128,.15))">
@@ -322,6 +333,16 @@
   new Vue({
     el:'#app',
     data:{pageTitle:'VPS audit',pageClass:'audit-page',running:false,report:null,error:'',deepRunning:false,deepReport:null,healthRunning:false,healthReport:null,healthError:'',runtimeRunning:false,runtimeReport:null,runtimeError:'',dependencyRunning:false,dependencyReport:null,dependencyError:'',readinessRunning:false,readinessReport:null,readinessError:'',networkPathRunning:false,networkPathReport:null,networkPathError:'',liveNetworkRunning:false,liveNetworkHistory:[],liveNetworkError:''},
+    computed:{
+      auditSummary(){
+        const findings=(this.report&&this.report.findings)||[];
+        const critical=findings.filter(x=>String(x.severity).toLowerCase()==='critical').length;
+        const warning=findings.filter(x=>String(x.severity).toLowerCase()==='warning').length;
+        const info=findings.filter(x=>String(x.severity).toLowerCase()==='info').length;
+        const score=Math.max(0,100-critical*35-warning*15-info*2);
+        return {critical,warning,info,score,label:critical?'Critical attention':warning?'Needs review':info?'Informational':'No findings'};
+      }
+    },
     mounted(){ this.loadLiveNetworkHistory(); },
     methods:{
       async loadLiveNetworkHistory(){
