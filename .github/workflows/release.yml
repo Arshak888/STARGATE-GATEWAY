@@ -69,6 +69,8 @@ jobs:
           path: |
             build/out/stargate-ui-amd64
             build/out/stargate-ui-amd64.sha256
+            build/out/stargate-backup-decrypt
+            build/out/stargate-backup-decrypt.sha256
           if-no-files-found: error
           retention-days: 7
 
