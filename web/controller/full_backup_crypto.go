@@ -80,6 +80,7 @@ func encryptFullBackupFile(source, destination, passphrase string) error {
 	binary.BigEndian.PutUint32(header[len(header)-4:], fullBackupChunkSize)
 
 	key := pbkdf2.Key([]byte(passphrase), salt, fullBackupPBKDF2Rounds, 32, sha256.New)
+	defer func() { for i := range key { key[i] = 0 } }()
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return err
@@ -181,8 +182,8 @@ func decryptFullBackup(r io.Reader, w io.Writer, passphrase string) error {
 				return errors.New("encrypted backup authentication failed")
 			}
 			var trailing [1]byte
-			n, err := r.Read(trailing[:])
-			if n != 0 || err != io.EOF {
+			n, trailingErr := io.ReadFull(r, trailing[:])
+			if n != 0 || trailingErr != io.EOF {
 				return errors.New("unexpected data after encrypted backup terminator")
 			}
 			return nil
