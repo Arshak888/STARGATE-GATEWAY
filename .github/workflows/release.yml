@@ -46,12 +46,19 @@ jobs:
           CGO_ENABLED: "1"
         run: ./build.sh --arch amd64
 
+      - name: Build standalone backup recovery utility
+        run: |
+          go build -trimpath -ldflags="-s -w" -o build/out/stargate-backup-decrypt ./cmd/stargate-backup-decrypt
+
       - name: Verify release binary
         run: |
           test -s build/out/stargate-ui-amd64
+          test -s build/out/stargate-backup-decrypt
           file build/out/stargate-ui-amd64 | grep -q ELF
-          chmod +x build/out/stargate-ui-amd64
+          file build/out/stargate-backup-decrypt | grep -q ELF
+          chmod +x build/out/stargate-ui-amd64 build/out/stargate-backup-decrypt
           sha256sum build/out/stargate-ui-amd64 > build/out/stargate-ui-amd64.sha256
+          sha256sum build/out/stargate-backup-decrypt > build/out/stargate-backup-decrypt.sha256
 
 
       - name: Upload verified pre-release build
