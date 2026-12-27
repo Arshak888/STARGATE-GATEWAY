@@ -48,7 +48,7 @@ echo "== ocserv-bundle: arch=$ARCH gnutls=$GNUTLS_VER ocserv=$OCSERV_VER opencon
 
 # --- toolchain + static deps from Alpine ---------------------------------------
 apk add --no-cache \
-    build-base linux-headers pkgconf git wget file xz \
+    ca-certificates build-base linux-headers pkgconf git wget file xz \
     meson ninja samurai gperf \
     nettle-dev nettle-static gmp-dev gmp-static \
     libidn2-static libunistring-static \
@@ -58,6 +58,7 @@ apk add --no-cache \
     readline-dev readline-static ncurses-dev ncurses-static \
     libxml2-dev libxml2-static xz-dev xz-static \
     zlib-dev zlib-static >/dev/null
+update-ca-certificates
 
 # --- GnuTLS (static, self-contained) -------------------------------------------
 # --with-included-{libtasn1,unistring} pulls those into libgnutls.a so we don't
@@ -89,8 +90,8 @@ fi
 # apk archives. Point pkg-config at our static GnuTLS in /usr/local and force
 # --static so gnutls.pc emits its whole transitive static graph (nettle/gmp/…).
 cd /tmp
-wget -q "https://www.infradead.org/ocserv/download/ocserv-${OCSERV_VER}.tar.xz" \
-  || wget -q "https://ftp.infradead.org/pub/ocserv/ocserv-${OCSERV_VER}.tar.xz"
+wget "https://www.infradead.org/ocserv/download/ocserv-${OCSERV_VER}.tar.xz" \
+  || wget "https://ftp.infradead.org/pub/ocserv/ocserv-${OCSERV_VER}.tar.xz"
 tar xf "ocserv-${OCSERV_VER}.tar.xz"
 cd "ocserv-${OCSERV_VER}"
 
