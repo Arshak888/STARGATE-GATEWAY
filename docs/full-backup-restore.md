@@ -9,7 +9,7 @@ lost, the backup cannot be decrypted.
 On Linux:
 
 ```sh
-sha256sum -c backup.tar.gz.enc.sha256
+sha256sum backup.tar.gz.enc
 ```
 
 If the panel displays the SHA-256 value, compare it with:
