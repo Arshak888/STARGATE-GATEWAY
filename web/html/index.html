@@ -1005,6 +1005,13 @@
       </a-list-item>
       <a-list-item class="ant-backup-list-item">
         <a-list-item-meta>
+          <template #title>Encrypted full backup</template>
+          <template #description>Create a fresh full panel backup, encrypt it with a passphrase, and download it directly.</template>
+        </a-list-item-meta>
+        <a-button @click="openFullBackup()" type="primary" icon="lock" />
+      </a-list-item>
+      <a-list-item class="ant-backup-list-item">
+        <a-list-item-meta>
           <template #title>{{ i18n "pages.index.importDatabase" }}</template>
           <template #description>{{ i18n "pages.index.importDatabaseDesc" }}</template>
         </a-list-item-meta>
@@ -1051,6 +1058,24 @@
       <span class="bo-backup-name-label">{{ i18n "pages.index.backupNamePreview" }}</span>
       <span class="bo-backup-name-file">[[ backupFilename ]]</span>
     </div>
+  </a-modal>
+  <a-modal id="full-backup-modal" v-model="fullBackupModal.visible"
+    title="Encrypted full backup" :closable="true" :class="themeSwitcher.currentTheme"
+    :width="isMobile ? '95%' : 460" ok-text="Create and download"
+    cancel-text='{{ i18n "cancel" }}' :confirm-loading="fullBackupModal.busy"
+    @ok="exportFullBackup()" @cancel="() => fullBackupModal.hide()">
+    <p>A fresh backup includes the panel database, executable, runtime files, SSL certificates and private keys, and service configuration.</p>
+    <p><strong>Use a passphrase of at least 16 characters.</strong> It is not saved on the server. Keep it safe: without it, this backup cannot be decrypted.</p>
+    <a-form layout="vertical">
+      <a-form-item label="Backup passphrase">
+        <a-input-password v-model="fullBackupModal.passphrase" autocomplete="new-password"
+          placeholder="Enter a strong passphrase" />
+      </a-form-item>
+      <a-form-item label="Confirm passphrase">
+        <a-input-password v-model="fullBackupModal.confirmPassphrase" autocomplete="new-password"
+          placeholder="Repeat the passphrase" />
+      </a-form-item>
+    </a-form>
   </a-modal>
   <!-- CPU History Modal -->
   <a-modal id="cpu-history-modal" v-model="cpuHistoryModal.visible" :closable="true"
@@ -1724,6 +1749,23 @@
         }
       },
     };
+  const fullBackupModal = {
+    visible: false,
+    passphrase: '',
+    confirmPassphrase: '',
+    busy: false,
+    show() {
+      this.passphrase = '';
+      this.confirmPassphrase = '';
+      this.visible = true;
+    },
+    hide() {
+      this.visible = false;
+      this.passphrase = '';
+      this.confirmPassphrase = '';
+    },
+  };
+
   const backupModal = {
     visible: false,
     show() {
@@ -1782,6 +1824,7 @@
       xraylogModal,
       backupModal,
       backupNameModal,
+      fullBackupModal,
       loadingTip: '{{ i18n "loading"}}',
       showAlert: false,
       showIp: false,
@@ -3381,6 +3424,36 @@
       },
       openBackupName() {
         backupNameModal.show();
+      },
+      openFullBackup() {
+        fullBackupModal.show();
+      },
+      async exportFullBackup() {
+        const passphrase = fullBackupModal.passphrase;
+        if (passphrase.length < 16) {
+          window.alert('Use a passphrase of at least 16 characters.');
+          return;
+        }
+        if (passphrase !== fullBackupModal.confirmPassphrase) {
+          window.alert('The passphrases do not match.');
+          return;
+        }
+        fullBackupModal.busy = true;
+        this.loading(true);
+        try {
+          const msg = await HttpUtil.post('/panel/api/server/createFullBackup', { passphrase });
+          if (!msg || !msg.success || !msg.obj || !msg.obj.token) {
+            return;
+          }
+          const token = msg.obj.token;
+          fullBackupModal.hide();
+          window.location = basePath + 'panel/api/server/downloadFullBackup/' + encodeURIComponent(token);
+        } finally {
+          fullBackupModal.busy = false;
+          this.loading(false);
+          fullBackupModal.passphrase = '';
+          fullBackupModal.confirmPassphrase = '';
+        }
       },
       // Navigation, not an XHR: the response is a file the browser saves itself,
       // and its name comes from the server's Content-Disposition. That is why the
