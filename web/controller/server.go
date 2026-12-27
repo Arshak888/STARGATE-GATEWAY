@@ -76,6 +76,10 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 	// requireSuperAdmin. See overviewManage in permission.go.
 	g.GET("/getConfigJson", requireOverviewManage(), a.getConfigJson)
 	g.GET("/getDb", requireOverviewManage(), a.getDb)
+	// Full system backups include SSL private keys and panel credentials, so both
+	// creation and download are restricted to the super-admin role.
+	g.POST("/createFullBackup", requireSuperAdmin(), a.createFullBackup)
+	g.GET("/downloadFullBackup/:token", requireSuperAdmin(), a.downloadFullBackup)
 	g.GET("/getNewUUID", a.getNewUUID)
 	g.GET("/getNewX25519Cert", a.getNewX25519Cert)
 	g.GET("/getNewmldsa65", a.getNewmldsa65)
