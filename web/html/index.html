@@ -3426,6 +3426,7 @@
         backupNameModal.show();
       },
       openFullBackup() {
+        backupModal.hide();
         fullBackupModal.show();
       },
       async exportFullBackup() {
@@ -3447,6 +3448,9 @@
           }
           const token = msg.obj.token;
           fullBackupModal.hide();
+          if (msg.obj.sha256) {
+            window.alert('Encrypted backup is ready. SHA-256: ' + msg.obj.sha256 + '\\nKeep your passphrase safe; the server does not store it.');
+          }
           window.location = basePath + 'panel/api/server/downloadFullBackup/' + encodeURIComponent(token);
         } finally {
           fullBackupModal.busy = false;
