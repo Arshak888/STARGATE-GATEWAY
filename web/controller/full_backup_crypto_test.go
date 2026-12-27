@@ -76,6 +76,14 @@ func TestFullBackupEncryptionRejectsWrongPassphraseAndTampering(t *testing.T) {
 		}
 	})
 
+	t.Run("trailing-data", func(t *testing.T) {
+		modified := append(append([]byte(nil), encrypted...), 0x01)
+		var restored bytes.Buffer
+		if err := decryptFullBackup(bytes.NewReader(modified), &restored, "a sufficiently long test passphrase"); err == nil {
+			t.Fatal("expected trailing data to be rejected")
+		}
+	})
+
 	t.Run("truncated-terminal-tag", func(t *testing.T) {
 		truncated := encrypted[:len(encrypted)-1]
 		var restored bytes.Buffer
