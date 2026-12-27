@@ -199,8 +199,10 @@ func pruneFullBackupDownloads() {
 		files = append(files, candidate{path: path, mod: info.ModTime()})
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].mod.After(files[j].mod) })
-	for _, file := range files[5:] {
-		_ = os.Remove(file.path)
+	if len(files) > 5 {
+		for _, file := range files[5:] {
+			_ = os.Remove(file.path)
+		}
 	}
 }
 
