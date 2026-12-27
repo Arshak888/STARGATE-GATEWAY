@@ -58,6 +58,19 @@
         <p><strong>Reality public key:</strong> <code>[[ draft.clientInfo.realityPublicKey ]]</code></p>
         <p><strong>Reality short ID:</strong> <code>[[ draft.clientInfo.realityShortID ]]</code></p>
       </div>
+      <div class="generator-grid" style="margin:12px 0">
+        <div class="generator-panel">
+          <div class="generator-muted">TCP port availability</div>
+          <a-tag :color="draft.portAvailability && draft.portAvailability.tcpAvailable ? 'green' : 'red'">[[ draft.portAvailability && draft.portAvailability.tcpAvailable ? 'Available at preview time' : 'Unavailable / probe failed' ]]</a-tag>
+          <div class="generator-muted" v-if="draft.portAvailability && draft.portAvailability.tcpError">[[ draft.portAvailability.tcpError ]]</div>
+        </div>
+        <div class="generator-panel">
+          <div class="generator-muted">UDP port availability</div>
+          <a-tag :color="draft.portAvailability && draft.portAvailability.udpAvailable ? 'green' : 'red'">[[ draft.portAvailability && draft.portAvailability.udpAvailable ? 'Available at preview time' : 'Unavailable / probe failed' ]]</a-tag>
+          <div class="generator-muted" v-if="draft.portAvailability && draft.portAvailability.udpError">[[ draft.portAvailability.udpError ]]</div>
+        </div>
+      </div>
+      <p class="generator-muted">Port probing briefly binds and releases the port. It is not a reservation; another service may claim it before the inbound starts.</p>
       <ul><li v-for="warning in draft.warnings" :key="warning">[[ warning ]]</li></ul>
       <pre class="generator-result">[[ formattedInbound ]]</pre>
     </div>
