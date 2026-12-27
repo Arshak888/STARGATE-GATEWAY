@@ -82,5 +82,7 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" \
             build/out/stargate-ui-amd64 \
             build/out/stargate-ui-amd64.sha256 \
+            build/out/stargate-backup-decrypt \\
+            build/out/stargate-backup-decrypt.sha256 \\
             --title "Stargate Gateway ${GITHUB_REF_NAME}" \
             --generate-notes
