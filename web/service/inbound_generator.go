@@ -32,10 +32,38 @@ type InboundGeneratorRequest struct {
 }
 
 type InboundGeneratorResult struct {
-	Inbound    *model.Inbound  `json:"inbound"`
-	Profile    string          `json:"profile"`
-	ClientInfo map[string]any  `json:"clientInfo,omitempty"`
-	Warnings   []string        `json:"warnings"`
+	Inbound         *model.Inbound  `json:"inbound"`
+	Profile         string          `json:"profile"`
+	ClientInfo      map[string]any  `json:"clientInfo,omitempty"`
+	PortAvailability PortAvailability `json:"portAvailability"`
+	Warnings        []string        `json:"warnings"`
+}
+
+type PortAvailability struct {
+	TCPAvailable bool   `json:"tcpAvailable"`
+	UDPAvailable bool   `json:"udpAvailable"`
+	TCPError     string `json:"tcpError,omitempty"`
+	UDPError     string `json:"udpError,omitempty"`
+}
+
+func checkGeneratorPort(port int) PortAvailability {
+	address := net.JoinHostPort("0.0.0.0", fmt.Sprint(port))
+	result := PortAvailability{}
+	listener, err := net.Listen("tcp4", address)
+	if err != nil {
+		result.TCPError = err.Error()
+	} else {
+		result.TCPAvailable = true
+		_ = listener.Close()
+	}
+	packet, err := net.ListenPacket("udp4", address)
+	if err != nil {
+		result.UDPError = err.Error()
+	} else {
+		result.UDPAvailable = true
+		_ = packet.Close()
+	}
+	return result
 }
 
 // InboundGeneratorService creates a validated, client-free Xray inbound draft.
@@ -194,15 +222,32 @@ func (s *InboundGeneratorService) Generate(req InboundGeneratorRequest) (*Inboun
 		Sniffing: string(sniffingJSON),
 		Tag: req.Tag,
 	}
+	portAvailability := checkGeneratorPort(req.Port)
+	warnings := []string{
+			"This is a draft only. It has not been saved and no listener has been started.",
+			"Customer accounts and credentials are intentionally empty; add them through Stargate Accounts after creating the inbound.",
+			"Port availability is a point-in-time check only; another process may claim the port before the inbound starts.",
+		}
+	if !portAvailability.TCPAvailable {
+		warnings = append(warnings, "TCP port probe: "+portAvailability.TCPError)
+	}
+	if !portAvailability.UDPAvailable {
+		warnings = append(warnings, "UDP port probe: "+portAvailability.UDPError)
+	}
+	if strings.Contains(req.Profile, "tls") {
+		warnings = append(warnings, "Certificate paths are syntax-checked only; file existence, key pairing and expiry must be verified by the runtime audit.")
+	}
 	return &InboundGeneratorResult{
 		Inbound: inbound,
 		Profile: req.Profile,
 		ClientInfo: clientInfo,
-		Warnings: []string{
+		PortAvailability: portAvailability,
+		Warnings: warnings,
+		/*Warnings: []string{
 			"This is a draft only. It has not been saved and no listener has been started.",
 			"Customer accounts and credentials are intentionally empty; add them through Stargate Accounts after creating the inbound.",
 			"Port availability and certificate validity are checked by the normal inbound creation/runtime path, not by this preview.",
-		},
+		},*/
 	}, nil
 }
 
