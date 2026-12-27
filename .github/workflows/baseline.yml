@@ -63,6 +63,11 @@ jobs:
           CGO_ENABLED: '1'
         run: go build -trimpath -o /tmp/stargate-gateway .
 
+      - name: Run authenticated full-backup encryption tests
+        env:
+          CGO_ENABLED: '1'
+        run: go test ./web/controller -run '^TestFullBackupEncryption' -count=1
+
       - name: Run inbound generator unit tests
         env:
           CGO_ENABLED: '1'
