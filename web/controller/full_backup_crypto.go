@@ -157,6 +157,7 @@ func decryptFullBackup(r io.Reader, w io.Writer, passphrase string) error {
 	salt := header[8 : 8+fullBackupSaltSize]
 	prefix := header[8+fullBackupSaltSize : 8+fullBackupSaltSize+fullBackupNoncePrefixLen]
 	key := pbkdf2.Key([]byte(passphrase), salt, fullBackupPBKDF2Rounds, 32, sha256.New)
+	defer func() { for i := range key { key[i] = 0 } }()
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return err
