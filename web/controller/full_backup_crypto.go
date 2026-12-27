@@ -207,3 +207,10 @@ func decryptFullBackup(r io.Reader, w io.Writer, passphrase string) error {
 		counter++
 	}
 }
+
+// DecryptFullBackup exposes the authenticated backup reader to the standalone
+// recovery utility. The caller must write to a private temporary file and publish
+// it only after this function returns nil.
+func DecryptFullBackup(r io.Reader, w io.Writer, passphrase string) error {
+	return decryptFullBackup(r, w, passphrase)
+}
