@@ -12,6 +12,11 @@
   .diagnostics-kv { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px; }
   .diagnostics-result { white-space:pre-wrap; overflow-wrap:anywhere; max-height:60vh; overflow:auto; font:12px/1.55 ui-monospace,monospace; }
   .diagnostics-actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .diagnostics-table-wrap { width:100%; overflow-x:auto; }
+  .diagnostics-table { width:100%; border-collapse:collapse; font-size:13px; }
+  .diagnostics-table th,.diagnostics-table td { padding:9px 10px; border-bottom:1px solid var(--border,rgba(128,128,128,.16)); text-align:start; vertical-align:top; }
+  .diagnostics-table th { opacity:.7; font-weight:600; white-space:nowrap; }
+  .diagnostics-table td small { display:block; opacity:.65; margin-top:3px; }
   @media(max-width:640px){ .diagnostics-actions .ant-btn { flex:1 1 100%; } }
 </style>
 <a-row :gutter="[12,12]">
@@ -59,6 +64,68 @@
         <div><strong>Suggested protocols</strong><ul class="diagnostics-findings"><li v-for="item in (summary.recommended_protocols || [])">[[ item ]]</li><li v-if="!(summary.recommended_protocols || []).length">No protocol recommendation.</li></ul></div>
       </div>
     </div>
+    <div class="diagnostics-panel diagnostics-section" v-if="report.dns && Object.keys(report.dns).length">
+      <h3>DNS probe results</h3>
+      <div class="diagnostics-table-wrap">
+        <table class="diagnostics-table">
+          <thead><tr><th>Probe</th><th>Resolver</th><th>Protocol</th><th>RTT</th><th>Result</th><th>Verdict</th></tr></thead>
+          <tbody>
+            <tr v-for="(probe,key) in report.dns" :key="key">
+              <td><strong>[[ key ]]</strong><small>[[ probe.domain ]]</small></td>
+              <td>[[ probe.server || '—' ]]:[[ probe.port || '—' ]]</td>
+              <td>[[ (probe.proto || '—').toUpperCase() ]]</td>
+              <td>[[ probe.rtt_ms ? probe.rtt_ms.toFixed(1)+' ms' : '—' ]]</td>
+              <td><a-tag :color="probe.ok?'green':'red'">[[ probe.ok?'OK':'Failed' ]]</a-tag></td>
+              <td>[[ probe.verdict || probe.err || '—' ]]</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="diagnostics-panel diagnostics-section" v-if="report.protocols">
+      <h3>Protocol reachability</h3>
+      <div class="diagnostics-grid">
+        <div v-for="item in protocolRows" :key="item.key" class="diagnostics-panel">
+          <div class="diagnostics-muted">[[ item.label ]]</div>
+          <a-tag :color="item.ok?'green':'red'">[[ item.ok?'Reachable':'Unavailable' ]]</a-tag>
+          <div class="diagnostics-muted">[[ item.rtt ? item.rtt.toFixed(1)+' ms' : (item.detail || 'No response') ]]</div>
+        </div>
+      </div>
+    </div>
+    <div class="diagnostics-panel diagnostics-section" v-if="report.dpi && Object.keys(report.dpi).length">
+      <h3>TLS / DPI probe results</h3>
+      <div class="diagnostics-table-wrap">
+        <table class="diagnostics-table">
+          <thead><tr><th>Probe</th><th>Outcome</th><th>TCP</th><th>TLS</th><th>Status</th></tr></thead>
+          <tbody><tr v-for="(probe,key) in report.dpi" :key="key">
+            <td><strong>[[ key ]]</strong></td><td>[[ probe.outcome || '—' ]]</td>
+            <td>[[ probe.tcp_ms ? probe.tcp_ms.toFixed(1)+' ms' : '—' ]]</td>
+            <td>[[ probe.tls_ms ? probe.tls_ms.toFixed(1)+' ms' : '—' ]]</td>
+            <td><a-tag :color="probe.ok?'green':'orange'">[[ probe.ok?'Handshake OK':'Blocked / failed' ]]</a-tag></td>
+          </tr></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="diagnostics-panel diagnostics-section" v-if="report.fastly && Object.keys(report.fastly).length">
+      <h3>Fastly edge reachability</h3>
+      <div class="diagnostics-grid">
+        <div v-for="(probe,key) in report.fastly" :key="key" class="diagnostics-panel">
+          <strong>[[ key ]]</strong>
+          <div><a-tag :color="probe.stalled?'orange':'green'">[[ probe.stalled?'Stalled':'Responding' ]]</a-tag></div>
+          <div class="diagnostics-muted">[[ probe.mbps ? probe.mbps.toFixed(2)+' Mbps' : (probe.err || probe.http_code || 'No throughput data') ]]</div>
+        </div>
+      </div>
+    </div>
+    <div class="diagnostics-panel diagnostics-section" v-if="report.speedtest && (report.speedtest.domestic || report.speedtest.international)">
+      <h3>Domestic vs international throughput</h3>
+      <div class="diagnostics-grid">
+        <div class="diagnostics-panel"><div class="diagnostics-muted">Domestic download</div><div class="diagnostics-metric">[[ report.speedtest.domestic.download_mbps ? report.speedtest.domestic.download_mbps.toFixed(2)+' Mbps' : '—' ]]</div></div>
+        <div class="diagnostics-panel"><div class="diagnostics-muted">International download</div><div class="diagnostics-metric">[[ report.speedtest.international.download_mbps ? report.speedtest.international.download_mbps.toFixed(2)+' Mbps' : '—' ]]</div></div>
+        <div class="diagnostics-panel"><div class="diagnostics-muted">International latency difference</div><div class="diagnostics-metric">[[ report.speedtest.latency_diff_ms ? report.speedtest.latency_diff_ms.toFixed(1)+' ms' : '—' ]]</div></div>
+        <div class="diagnostics-panel"><div class="diagnostics-muted">Domestic / international bandwidth gap</div><div class="diagnostics-metric">[[ report.speedtest.bandwidth_gap_pct ? report.speedtest.bandwidth_gap_pct.toFixed(1)+'%' : '—' ]]</div></div>
+      </div>
+      <p class="diagnostics-muted">Speed tests transfer data and are run only when explicitly selected. Throughput is measured from this VPS, not from end-user devices.</p>
+    </div>
     <div class="diagnostics-panel" style="margin-top:12px">
       <h3>Diagnostic report</h3>
       <pre class="diagnostics-result">[[ formattedReport ]]</pre>
@@ -81,6 +148,22 @@
     computed: {
       formattedReport() { return this.report ? JSON.stringify(this.report, null, 2) : ''; },
       summary() { return this.report && this.report.summary ? this.report.summary : {}; },
+      protocolRows() {
+        const p = this.report && this.report.protocols ? this.report.protocols : {};
+        const rows = [
+          ['portquiz_443','TCP 443'],['portquiz_853','TCP 853'],['portquiz_2083','TCP 2083'],
+          ['portquiz_8443','TCP 8443'],['portquiz_51820','UDP 51820'],['dot_1111','DNS over TLS · Cloudflare'],
+          ['dot_adguard','DNS over TLS · AdGuard'],['doq_adguard_853','DNS over QUIC · AdGuard'],
+          ['quic_cf_443','QUIC · Cloudflare'],['doh_ip_1111','DoH · Cloudflare IP'],
+          ['doh_domain_cf','DoH · Cloudflare domain'],['doh_domain_google','DoH · Google domain'],
+          ['ntp_google','NTP · Google'],['ntp_cloudflare','NTP · Cloudflare']
+        ];
+        return rows.filter(row => p[row[0]]).map(row => {
+          const v = p[row[0]];
+          const ok = v.ok != null ? v.ok : !!v.tls_ok;
+          return {key:row[0],label:row[1],ok,rtt:v.rtt_ms || 0,detail:v.err || ''};
+        });
+      },
     },
     methods: {
       async runDiagnostics() {
