@@ -3442,7 +3442,9 @@
         fullBackupModal.busy = true;
         this.loading(true);
         try {
-          const msg = await HttpUtil.post('/panel/api/server/createFullBackup', { passphrase });
+          const msg = await HttpUtil.post('/panel/api/server/createFullBackup', { passphrase }, {
+            headers: { 'Content-Type': 'application/json' },
+          });
           if (!msg || !msg.success || !msg.obj || !msg.obj.token) {
             return;
           }
